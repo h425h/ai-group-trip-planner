@@ -302,7 +302,7 @@ TripDump is developed as an academic project for **ELEC5619 Object-Oriented Appl
 * **Abdulrahman**
 * **Harsh**
 
-•⁠  ⁠*Project Management & JIRA*
+•⁠  ⁠*Project Management & JIRA* **(Salma)**
 
   * Manage Sprint planning and JIRA tasks
   * Track progress and deadlines
@@ -320,13 +320,13 @@ TripDump is developed as an academic project for **ELEC5619 Object-Oriented Appl
   * Design main pages and user interactions
   * Connect frontend components to backend APIs
 
-•⁠  ⁠*Database & AI Integration*
+•⁠  ⁠*Database & AI Integration* **(Tom)**
 
   * Design database entities and relationships
   * Implement JPA/Hibernate persistence
   * Integrate the AI-assisted text parsing API
 
-•⁠  ⁠*Testing, Documentation & GitHub*
+•⁠  ⁠*Testing & Documentation* **(Tom)**
 
   * Prepare and maintain project documentation
   * Manage GitHub structure and integration
