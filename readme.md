@@ -302,4 +302,32 @@ TripDump is developed as an academic project for **ELEC5619 Object-Oriented Appl
 * **Abdulrahman**
 * **Harsh**
 
-> Roles and responsibilities will be defined and updated as the project progresses.
+•⁠  ⁠*Project Management & JIRA*
+
+  * Manage Sprint planning and JIRA tasks
+  * Track progress and deadlines
+  * Coordinate team meetings and task allocation
+
+•⁠  ⁠*Backend & REST API*
+
+  * Develop Spring Boot backend
+  * Implement business logic and REST APIs
+  * Work on authentication and core backend services
+
+•⁠  ⁠*Frontend & UI*
+
+  * Develop the web frontend
+  * Design main pages and user interactions
+  * Connect frontend components to backend APIs
+
+•⁠  ⁠*Database & AI Integration*
+
+  * Design database entities and relationships
+  * Implement JPA/Hibernate persistence
+  * Integrate the AI-assisted text parsing API
+
+•⁠  ⁠*Testing, Documentation & GitHub*
+
+  * Prepare and maintain project documentation
+  * Manage GitHub structure and integration
+  * Coordinate testing, bug tracking and quality checks
