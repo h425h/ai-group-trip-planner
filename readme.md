@@ -308,19 +308,19 @@ TripDump is developed as an academic project for **ELEC5619 Object-Oriented Appl
   * Track progress and deadlines
   * Coordinate team meetings and task allocation
 
-•⁠  ⁠*Backend & REST API*
+•⁠  ⁠*Backend & REST API* **(Abdulrahman)**
 
   * Develop Spring Boot backend
   * Implement business logic and REST APIs
   * Work on authentication and core backend services
 
-•⁠  ⁠*Frontend & UI*
+•⁠  ⁠*Frontend & UI* **(Abdulrahman)**
 
   * Develop the web frontend
   * Design main pages and user interactions
   * Connect frontend components to backend APIs
 
-•⁠  ⁠*Database & AI Integration* **(Tom)**
+•⁠  ⁠*Database & AI Integration* **(Tom, Abdulrahman)**
 
   * Design database entities and relationships
   * Implement JPA/Hibernate persistence
