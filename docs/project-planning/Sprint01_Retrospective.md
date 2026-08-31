@@ -16,4 +16,4 @@
 
 ## Action Items & Backlog Adjustments
 * **Establish Fixed Meetings:** Set a recurring weekly meeting time that aligns with everyone's schedule to improve communication and unblock dependencies faster.
-* **Backlog Management:** Incomplete items from Sprint 1 have been moved to the backlog. Specifically, as referenced in `Screenshot 2026-08-31 at 12.06.09 pm.png`, task **EPG8-10 (Complete Project Proposal-ERD diagram)** was left in the "To Do" column and will be prioritized in the next sprint's backlog.
+* **Backlog Management:** Incomplete items from Sprint 1 have been moved to the backlog. Specifically, the task **EPG8-10 (Complete Project Proposal-ERD diagram)** was left in the "To Do" column and will be prioritized in the next sprint's backlog.
