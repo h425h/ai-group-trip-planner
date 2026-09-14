@@ -935,6 +935,74 @@ textarea:focus { border-color: var(--primary); background: #fff; }
 .cat-activity { background: #e8f5e9; color: #2e7d32; }
 .cat-misc { background: #fce4ec; color: #c62828; }
 
+/* Collapsible sections */
+.collapse-section {
+  border: 1.5px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+  background: #fff;
+}
+.collapse-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  padding: 14px 18px;
+  background: #fff;
+  border: none;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 0.15s;
+}
+.collapse-header:hover {
+  background: var(--bg);
+}
+.collapse-chevron {
+  transition: transform 0.2s;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+.collapse-header.open .collapse-chevron {
+  transform: rotate(180deg);
+}
+.collapse-body {
+  padding: 0 18px 18px;
+}
+.collapse-body.hidden {
+  display: none;
+}
+
+/* Role pill dropdown */
+.role-pill-wrap { position: relative; display: inline-block; }
+.role-pill-btn {
+  display: flex; align-items: center; gap: 6px;
+  padding: 6px 12px;
+  border-radius: 20px;
+  border: 1.5px solid var(--border);
+  background: var(--bg);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  transition: border-color 0.15s;
+}
+.role-pill-btn:hover { border-color: var(--primary); }
+.role-pill-btn svg { transition: transform 0.2s; }
+.role-pill-btn.open svg { transform: rotate(180deg); }
+.role-pill-list {
+  position: absolute; top: calc(100% + 4px); right: 0; z-index: 10;
+  background: #fff; border: 1.5px solid var(--border); border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.1);
+  min-width: 140px; overflow: hidden;
+}
+.role-pill-list button {
+  display: block; width: 100%; text-align: left;
+  padding: 10px 14px; border: none; background: transparent;
+  font-size: 13px; font-family: inherit; cursor: pointer;
+}
+.role-pill-list button:hover { background: var(--bg); }
+.role-pill-list button.active { color: var(--primary); font-weight: 700; }
+
 /* Status tag */
 .status-tag {
   font-size: 11px;

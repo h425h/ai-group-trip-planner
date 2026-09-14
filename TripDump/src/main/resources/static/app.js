@@ -1393,15 +1393,27 @@ function renderFriends(c) {
                 <div class="profile" style="width:32px;height:32px;display:grid;place-items:center;font-size:12px">${initials(m.name)}</div>
                 <div><b>${m.name}</b>${m.userId === currentUser.id ? ' (you)' : ''}<br><span class="muted" style="font-size:12px">${m.role}</span></div>
               </div>
-              <div style="display:flex;gap:6px;align-items:center">
+              <div style="display:flex;gap:8px;align-items:center">
                 ${owner && m.role !== 'OWNER' ? `
-                  <select class="role-select" data-uid="${m.userId}">
-                    <option value="EDITOR" ${m.role === 'EDITOR' ? 'selected' : ''}>Editor</option>
-                    <option value="VIEWER" ${m.role === 'VIEWER' ? 'selected' : ''}>Viewer</option>
-                  </select>
+                  <div class="role-pill-wrap">
+                    <button class="role-pill-btn role-pill-trigger" data-uid="${m.userId}">
+                      ${m.role === 'EDITOR' ? 'Editor' : 'Viewer'}
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg>
+                    </button>
+                    <div class="role-pill-list hidden" data-uid="${m.userId}">
+                      <button data-role="EDITOR" class="${m.role === 'EDITOR' ? 'active' : ''}">
+                        <div style="font-weight:600">Editor</div>
+                        <div class="muted" style="font-size:11px;margin-top:2px">Can edit itinerary, add expenses, invite friends</div>
+                      </button>
+                      <button data-role="VIEWER" class="${m.role === 'VIEWER' ? 'active' : ''}">
+                        <div style="font-weight:600">Viewer</div>
+                        <div class="muted" style="font-size:11px;margin-top:2px">Can view and vote only, cannot make changes</div>
+                      </button>
+                    </div>
+                  </div>
                   <button class="remove-btn" data-uid="${m.userId}" style="border:0;background:transparent;color:var(--danger);cursor:pointer;font-size:16px" title="Remove">&times;</button>
+                  <button class="transfer-btn" data-uid="${m.userId}" style="border:0;background:transparent;color:#1976d2;cursor:pointer;font-size:11px;font-weight:700" title="Transfer ownership">Transfer</button>
                 ` : ''}
-                ${owner && m.role !== 'OWNER' ? `<button class="transfer-btn" data-uid="${m.userId}" style="border:0;background:transparent;color:#1976d2;cursor:pointer;font-size:11px;font-weight:700" title="Transfer ownership">Transfer</button>` : ''}
               </div>
             </div>`).join('')}
         </div>
@@ -1433,11 +1445,30 @@ function renderFriends(c) {
             await refreshTrip(); renderFriends(c); say('Invitation sent');
         } catch (e) { say(e.message); }
     };
-    document.querySelectorAll('.role-select').forEach(sel => sel.onchange = async () => {
-        try {
-            await api('/api/trips/' + tripDetail.trip.id + '/members/' + sel.dataset.uid + '/role', { method: 'PUT', body: JSON.stringify({ role: sel.value }) });
-            await refreshTrip(); renderFriends(c); say('Role updated');
-        } catch (e) { say(e.message); }
+    // Role pill dropdowns
+    document.querySelectorAll('.role-pill-trigger').forEach(btn => {
+        btn.onclick = (e) => {
+            e.stopPropagation();
+            const list = document.querySelector(`.role-pill-list[data-uid="${btn.dataset.uid}"]`);
+            document.querySelectorAll('.role-pill-list').forEach(l => { if (l !== list) l.classList.add('hidden'); });
+            list.classList.toggle('hidden');
+            btn.classList.toggle('open');
+        };
+    });
+    document.querySelectorAll('.role-pill-list button').forEach(btn => {
+        btn.onclick = async (e) => {
+            e.stopPropagation();
+            const uid = btn.closest('.role-pill-list').dataset.uid;
+            const role = btn.dataset.role;
+            try {
+                await api('/api/trips/' + tripDetail.trip.id + '/members/' + uid + '/role', { method: 'PUT', body: JSON.stringify({ role }) });
+                await refreshTrip(); renderFriends(c); say('Role updated');
+            } catch (e2) { say(e2.message); }
+        };
+    });
+    document.addEventListener('click', function rolePillClose() {
+        document.querySelectorAll('.role-pill-list').forEach(l => l.classList.add('hidden'));
+        document.querySelectorAll('.role-pill-trigger').forEach(b => b.classList.remove('open'));
     });
     document.querySelectorAll('.remove-btn').forEach(b => b.onclick = () => {
         showConfirm({
