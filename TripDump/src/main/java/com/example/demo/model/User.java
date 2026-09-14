@@ -28,5 +28,12 @@ public class User {
     private String password;
 
     @Builder.Default
+    @Column(columnDefinition = "boolean default true")
+    private boolean emailVerified = false;
+
+    @JsonIgnore
+    private String verificationToken;
+
+    @Builder.Default
     private LocalDateTime createdAt = LocalDateTime.now();
 }

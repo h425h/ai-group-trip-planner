@@ -23,6 +23,8 @@ public class Trip {
     private String title;
 
     private String dates;
+    private String rawStartDate;
+    private String rawEndDate;
 
     private String budget;
 

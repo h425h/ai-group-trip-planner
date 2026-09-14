@@ -6,4 +6,6 @@ import lombok.Data;
 public class UpdateAccountRequest {
     private String name;
     private String email;
+    private String password;
+    private String currentPassword;
 }

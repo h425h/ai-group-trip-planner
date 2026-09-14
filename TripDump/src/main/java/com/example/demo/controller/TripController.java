@@ -5,12 +5,15 @@ import com.example.demo.dto.CreateTripRequest;
 import com.example.demo.dto.TripDetailResponse;
 import com.example.demo.dto.UpdateStopRequest;
 import com.example.demo.model.*;
+import com.example.demo.repository.ChatMessageRepository;
 import com.example.demo.service.*;
 import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import java.math.BigDecimal;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -24,6 +27,11 @@ public class TripController {
     private final ExpenseService expenseService;
     private final MembershipService membershipService;
     private final CalendarService calendarService;
+    private final GeminiService geminiService;
+    private final ChatMessageRepository chatMessageRepository;
+    private final com.example.demo.repository.UserRepository userRepository;
+    private final com.example.demo.repository.InvitationRepository invitationRepository;
+    private final com.example.demo.repository.TripMemberRepository tripMemberRepository;
 
     private Long getUserId(HttpSession session) {
         Long userId = (Long) session.getAttribute("userId");
@@ -54,12 +62,12 @@ public class TripController {
     @GetMapping("/{id}")
     public ResponseEntity<?> getTripDetail(@PathVariable Long id, HttpSession session) {
         try {
-            TripDetailResponse detail = tripService.getTripDetail(id);
-            Long userId = (Long) session.getAttribute("userId");
-            if (userId != null) {
-                voteService.populateVoteData(detail.getItinerary(), userId);
-            }
+            Long userId = getUserId(session);
+            TripDetailResponse detail = tripService.getTripDetail(id, userId);
+            voteService.populateVoteData(detail.getItinerary(), userId);
             return ResponseEntity.ok(detail);
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(401).body(Map.of("error", e.getMessage()));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.notFound().build();
         }
@@ -70,7 +78,8 @@ public class TripController {
         try {
             getUserId(session);
             Trip trip = tripService.editTrip(id, body.get("city"), body.get("title"),
-                    body.get("dates"), body.get("budget"), body.get("status"));
+                    body.get("dates"), body.get("budget"), body.get("status"), body.get("imageUrl"),
+                    body.get("startDate"), body.get("endDate"));
             return ResponseEntity.ok(trip);
         } catch (IllegalStateException e) {
             return ResponseEntity.status(401).body(Map.of("error", e.getMessage()));
@@ -100,6 +109,27 @@ public class TripController {
         }
     }
 
+    @PostMapping("/{id}/inspirations/smart")
+    public ResponseEntity<?> smartAddInspiration(@PathVariable Long id, @RequestBody AddInspirationRequest request, HttpSession session) {
+        try {
+            Map<String, Object> result = tripService.smartAddInspiration(id, getUserId(session),
+                    request.getType(), request.getContent(), request.getMetadata());
+            return ResponseEntity.ok(result);
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(401).body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @DeleteMapping("/{id}/inspirations/{inspId}")
+    public ResponseEntity<?> deleteInspiration(@PathVariable Long id, @PathVariable Long inspId, HttpSession session) {
+        try {
+            tripService.deleteInspiration(id, inspId, getUserId(session));
+            return ResponseEntity.ok(Map.of("message", "Inspiration deleted"));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(401).body(Map.of("error", e.getMessage()));
+        }
+    }
+
     // --- Itinerary ---
 
     @GetMapping("/{id}/itinerary")
@@ -122,7 +152,8 @@ public class TripController {
             ItineraryStop stop = tripService.proposeActivity(id, userId,
                     Integer.parseInt(body.getOrDefault("dayNumber", "1")),
                     body.get("time"), body.get("name"), body.get("note"),
-                    body.get("category"));
+                    body.get("category"),
+                    body.get("duration") != null && !body.get("duration").isEmpty() ? Integer.parseInt(body.get("duration")) : null);
             return ResponseEntity.ok(stop);
         } catch (IllegalStateException e) {
             return ResponseEntity.status(401).body(Map.of("error", e.getMessage()));
@@ -131,7 +162,7 @@ public class TripController {
 
     @PutMapping("/itinerary/{stopId}")
     public ResponseEntity<?> updateStop(@PathVariable Long stopId, @RequestBody UpdateStopRequest request) {
-        return ResponseEntity.ok(tripService.updateStop(stopId, request.getTime(), request.getName(), request.getNote()));
+        return ResponseEntity.ok(tripService.updateStop(stopId, request.getTime(), request.getName(), request.getNote(), request.getCategory(), request.getDayNumber(), request.getDuration()));
     }
 
     @PutMapping("/itinerary/{stopId}/status")
@@ -221,6 +252,81 @@ public class TripController {
         }
     }
 
+    // --- Invitations (accept/decline/pending) ---
+
+    @GetMapping("/invitations/pending")
+    public ResponseEntity<?> getPendingInvitations(HttpSession session) {
+        try {
+            Long userId = getUserId(session);
+            User user = userRepository.findById(userId)
+                    .orElseThrow(() -> new IllegalStateException("User not found"));
+            List<Invitation> invitations = invitationRepository.findByEmail(user.getEmail());
+            List<Map<String, Object>> result = invitations.stream()
+                    .filter(inv -> "PENDING".equals(inv.getStatus()))
+                    .map(inv -> {
+                        Map<String, Object> map = new HashMap<>();
+                        map.put("id", inv.getId());
+                        map.put("tripId", inv.getTrip().getId());
+                        map.put("tripName", inv.getTrip().getCity());
+                        map.put("invitedBy", inv.getInvitedBy() != null ? inv.getInvitedBy().getName() : "Unknown");
+                        map.put("status", inv.getStatus());
+                        map.put("createdAt", inv.getCreatedAt());
+                        return map;
+                    })
+                    .toList();
+            return ResponseEntity.ok(result);
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(401).body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PostMapping("/invitations/{invId}/accept")
+    public ResponseEntity<?> acceptInvitation(@PathVariable Long invId, HttpSession session) {
+        try {
+            Long userId = getUserId(session);
+            User user = userRepository.findById(userId)
+                    .orElseThrow(() -> new IllegalStateException("User not found"));
+            Invitation inv = invitationRepository.findById(invId)
+                    .orElseThrow(() -> new IllegalArgumentException("Invitation not found"));
+            if (!inv.getEmail().equalsIgnoreCase(user.getEmail())) {
+                return ResponseEntity.status(403).body(Map.of("error", "This invitation is not for you"));
+            }
+            inv.setStatus("ACCEPTED");
+            invitationRepository.save(inv);
+
+            if (!tripMemberRepository.existsByTripIdAndUserId(inv.getTrip().getId(), userId)) {
+                TripMember member = TripMember.builder()
+                        .trip(inv.getTrip())
+                        .user(user)
+                        .role("EDITOR")
+                        .build();
+                tripMemberRepository.save(member);
+            }
+            return ResponseEntity.ok(Map.of("message", "Invitation accepted"));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(401).body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PostMapping("/invitations/{invId}/decline")
+    public ResponseEntity<?> declineInvitation(@PathVariable Long invId, HttpSession session) {
+        try {
+            Long userId = getUserId(session);
+            User user = userRepository.findById(userId)
+                    .orElseThrow(() -> new IllegalStateException("User not found"));
+            Invitation inv = invitationRepository.findById(invId)
+                    .orElseThrow(() -> new IllegalArgumentException("Invitation not found"));
+            if (!inv.getEmail().equalsIgnoreCase(user.getEmail())) {
+                return ResponseEntity.status(403).body(Map.of("error", "This invitation is not for you"));
+            }
+            inv.setStatus("DECLINED");
+            invitationRepository.save(inv);
+            return ResponseEntity.ok(Map.of("message", "Invitation declined"));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(401).body(Map.of("error", e.getMessage()));
+        }
+    }
+
     // --- Expenses ---
 
     @GetMapping("/{id}/expenses")
@@ -232,9 +338,14 @@ public class TripController {
     public ResponseEntity<?> addExpense(@PathVariable Long id, @RequestBody Map<String, String> body, HttpSession session) {
         try {
             Long userId = getUserId(session);
+            String splitStr = body.get("splitAmong");
+            List<Long> splitAmong = null;
+            if (splitStr != null && !splitStr.isBlank()) {
+                splitAmong = Arrays.stream(splitStr.split(",")).map(String::trim).map(Long::parseLong).toList();
+            }
             Expense e = expenseService.addExpense(id, Long.parseLong(body.get("paidById")),
                     new BigDecimal(body.get("amount")), body.get("currency"),
-                    body.get("category"), body.get("description"));
+                    body.get("category"), body.get("description"), splitAmong);
             return ResponseEntity.ok(e);
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
@@ -266,6 +377,49 @@ public class TripController {
     @PostMapping("/{id}/toggle-owed")
     public ResponseEntity<?> toggleOwed(@PathVariable Long id) {
         return ResponseEntity.ok(tripService.toggleOwedCleared(id));
+    }
+
+    // --- AI Status ---
+
+    @GetMapping("/ai/status")
+    public ResponseEntity<?> aiStatus() {
+        return ResponseEntity.ok(Map.of("available", geminiService.isAvailable()));
+    }
+
+    // --- Chat ---
+
+    @GetMapping("/{id}/chat")
+    public ResponseEntity<?> getChatMessages(@PathVariable Long id, HttpSession session) {
+        try {
+            getUserId(session);
+            return ResponseEntity.ok(chatMessageRepository.findByTripIdOrderByCreatedAtAsc(id));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(401).body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PostMapping("/{id}/chat")
+    public ResponseEntity<?> sendChatMessage(@PathVariable Long id, @RequestBody Map<String, String> body, HttpSession session) {
+        try {
+            Long userId = getUserId(session);
+            String content = body.get("content");
+            if (content == null || content.isBlank()) {
+                return ResponseEntity.badRequest().body(Map.of("error", "Message cannot be empty"));
+            }
+            com.example.demo.model.User user = userRepository.findById(userId)
+                    .orElseThrow(() -> new IllegalStateException("User not found"));
+            Trip trip = tripService.getTripDetail(id, userId).getTrip();
+            ChatMessage msg = ChatMessage.builder()
+                    .trip(trip)
+                    .senderId(userId)
+                    .senderName(user.getName())
+                    .content(content)
+                    .build();
+            msg = chatMessageRepository.save(msg);
+            return ResponseEntity.ok(msg);
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(401).body(Map.of("error", e.getMessage()));
+        }
     }
 
     // --- Calendar Export ---

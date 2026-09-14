@@ -25,15 +25,15 @@ public class DataInitializer implements CommandLineRunner {
 
         User abdul = userRepository.save(User.builder()
                 .name("Abdul Ababneh").email("abdul@example.com")
-                .password(passwordEncoder.encode("demo1234")).build());
+                .password(passwordEncoder.encode("Demo1234")).emailVerified(true).build());
 
         User sam = userRepository.save(User.builder()
                 .name("Sam Lee").email("sam@example.com")
-                .password(passwordEncoder.encode("demo1234")).build());
+                .password(passwordEncoder.encode("Demo1234")).emailVerified(true).build());
 
         User maya = userRepository.save(User.builder()
                 .name("Maya Chen").email("maya@example.com")
-                .password(passwordEncoder.encode("demo1234")).build());
+                .password(passwordEncoder.encode("Demo1234")).emailVerified(true).build());
 
         Trip tokyo = tripRepository.save(Trip.builder()
                 .city("Tokyo").title("Tokyo, but cinematic.")

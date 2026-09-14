@@ -3,33 +3,48 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Roamly | Trip Planning Reimagined</title>
-  <link rel="stylesheet" href="style.css">
+  <title>TripDump | Trip Planning Reimagined</title>
+  <link rel="stylesheet" href="style.css?v=14">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
 </head>
 <body>
 
   <!-- Auth Screen -->
   <section id="auth">
     <div class="art">
-      <div class="brand"><span class="logo">✦</span><b>Roamly</b></div>
+      <div class="brand"><span class="logo">✦</span><b>TripDump</b></div>
       <h1>Your group chat is not a trip planner.</h1>
-      <p>Videos, voice notes, screenshots, PDFs and random ideas become one shared, intelligent trip itinerary.</p>
+      <p>Videos, voice notes, screenshots, PDFs and random ideas become one shared trip.</p>
     </div>
     <div class="form">
       <div class="card">
         <div id="authMode" class="muted">WELCOME BACK</div>
-        <h2 id="authTitle" style="font-size:32px; margin:10px 0 30px">Ready to roam?</h2>
+        <h2 id="authTitle" style="font-size:32px; margin:10px 0 30px">Ready to plan?</h2>
         <div id="authError" class="error hidden" style="color:#d85b47; margin-bottom:15px; font-weight:600"></div>
-        
+
         <input id="signupName" class="hidden" placeholder="Full name">
         <input id="authEmail" type="email" placeholder="Email address">
         <input id="authPassword" type="password" placeholder="Password">
-        
+        <input id="authPasswordConfirm" class="hidden" type="password" placeholder="Confirm password">
+        <div id="passwordHint" class="hidden" style="font-size:11px; color:var(--text-muted); margin-top:4px">Min 8 chars, uppercase, lowercase, and a number</div>
+
         <button id="login" class="btn primary wide" style="margin-top:20px; height:54px">Log in</button>
         <button id="authToggle" class="btn wide" style="border:0; background:transparent; color:var(--primary); margin-top:15px">New here? Create an account</button>
+      </div>
+
+      <!-- Verification form -->
+      <div id="verifyCard" class="card hidden">
+        <div class="muted">VERIFY EMAIL</div>
+        <h2 style="font-size:32px; margin:10px 0 15px">Check your console</h2>
+        <p class="muted" style="margin-bottom:20px">We sent a 6-character code to <b id="verifyEmailDisplay"></b>. Enter it below.</p>
+        <div id="verifyError" class="error hidden" style="color:#d85b47; margin-bottom:15px; font-weight:600"></div>
+        <input id="verifyCode" class="verify-code-input" placeholder="A1B2C3" maxlength="6">
+        <button id="verifyBtn" class="btn primary wide" style="margin-top:20px; height:54px">Verify email</button>
+        <button id="resendBtn" class="btn wide" style="border:0; background:transparent; color:var(--primary); margin-top:10px">Resend code</button>
+        <button id="backToLogin" class="btn wide" style="border:0; background:transparent; margin-top:5px">Back to login</button>
       </div>
     </div>
   </section>
@@ -37,12 +52,9 @@
   <!-- Main App -->
   <section id="app" class="hidden">
     <header class="top">
-      <div class="brand">
+      <div class="brand" id="brandHome" style="cursor:pointer">
         <span class="logo">✦</span>
-        <div>
-          <b>Roamly</b>
-          <div class="muted">Trips made from everyone's chaos.</div>
-        </div>
+        <b>TripDump</b>
       </div>
       <div style="display:flex; gap:12px; align-items:center">
         <button id="topNew" class="btn">+ New trip</button>
@@ -70,18 +82,22 @@
     <main id="tripView" class="hidden">
       <aside class="side">
         <button id="back" style="margin-bottom:20px; font-weight:700">← All trips</button>
-        <button class="active" data-tab="inspire">✦ Inspirations</button>
-        <button data-tab="itinerary">⌁ Itinerary</button>
-        <button data-tab="friends">◉ Friends</button>
-        <button data-tab="budget">$ Budget</button>
+        <button class="active" data-tab="inspire">Inspirations</button>
+        <button data-tab="itinerary">Itinerary</button>
+        <button data-tab="chat">Chat</button>
+        <button data-tab="friends">Friends</button>
+        <button data-tab="budget">Budget</button>
       </aside>
-      
+
       <section style="flex:1">
-        <div class="hero">
-          <div style="position:relative; z-index:2">
-            <div class="muted" style="color:rgba(255,255,255,0.7)">GROUP TRIP</div>
-            <h2 id="heroTitle"></h2>
-            <p id="heroMeta" style="margin:5px 0 0; opacity:0.8"></p>
+        <div class="hero" id="heroSection">
+          <div style="position:relative; z-index:2; display:flex; justify-content:space-between; align-items:flex-end; width:100%">
+            <div>
+              <div class="muted" style="color:rgba(255,255,255,0.7)">GROUP TRIP</div>
+              <h2 id="heroTitle"></h2>
+              <p id="heroMeta" style="margin:5px 0 0; opacity:0.8"></p>
+            </div>
+            <button id="editTripBtn" class="btn hidden" style="background:rgba(255,255,255,0.15); border-color:rgba(255,255,255,0.3); color:#fff; backdrop-filter:blur(4px)">Edit trip</button>
           </div>
         </div>
         <div id="content"></div>
@@ -89,36 +105,105 @@
     </main>
   </section>
 
-  <!-- Modals -->
+  <!-- Account Modal -->
   <div id="accountModal" class="modal-bg hidden">
     <div class="modal">
       <div class="muted">ACCOUNT</div>
+      <button id="accountClose" style="position:absolute; top:20px; right:20px; background:transparent; border:0; font-size:24px; color:var(--text-muted); cursor:pointer;">&times;</button>
       <h2 style="margin:10px 0">Your details</h2>
-      <p class="muted" style="margin-bottom:25px">Update your personal information.</p>
-      
+      <p class="muted" style="margin-bottom:25px">Update your personal information. Changes save automatically.</p>
+
       <label class="muted">Name</label>
       <input id="accountName" placeholder="Name">
-      
+
       <label class="muted">Email</label>
       <input id="accountEmail" type="email" placeholder="Email">
-      
-      <div class="modal-actions">
-        <button id="accountCancel" class="btn">Cancel</button>
-        <button id="accountSave" class="btn primary">Save changes</button>
+
+      <div style="margin-top:20px; padding-top:20px; border-top:1px solid var(--border)">
+        <div style="display:flex; justify-content:space-between; align-items:center">
+          <div>
+            <b style="font-size:14px">Password</b>
+            <p class="muted" style="margin:4px 0 0; font-size:12px">Secure your account.</p>
+          </div>
+          <button id="changePwBtn" class="btn" style="font-size:13px; padding:8px 16px">Change password</button>
+        </div>
+      </div>
+      <div style="margin-top:30px; padding-top:20px; border-top:1px solid var(--border)">
+        <p class="muted" style="margin-bottom:10px">Danger zone</p>
+        <button id="deleteAccount" class="btn wide" style="background:#fef2f2; color:#d85b47; border-color:#d85b47">Delete my account</button>
       </div>
     </div>
   </div>
 
+  <!-- Change Password Modal (step 1: verify current) -->
+  <div id="pwStep1Modal" class="modal-bg hidden">
+    <div class="modal" style="max-width:400px">
+      <h2 style="margin-bottom:8px">Verify your identity</h2>
+      <p class="muted" style="margin-bottom:24px">Enter your current password to continue.</p>
+      <div id="pwStep1Error" class="hidden" style="color:#d85b47; margin-bottom:12px; font-weight:600; font-size:13px"></div>
+      <input id="pwStep1Input" type="password" placeholder="Current password">
+      <div class="modal-actions">
+        <button id="pwStep1Cancel" class="btn">Cancel</button>
+        <button id="pwStep1Next" class="btn primary">Continue</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Change Password Modal (step 2: set new) -->
+  <div id="pwStep2Modal" class="modal-bg hidden">
+    <div class="modal" style="max-width:400px">
+      <h2 style="margin-bottom:8px">Set new password</h2>
+      <p class="muted" style="margin-bottom:24px">Choose a strong password for your account.</p>
+      <div id="pwStep2Error" class="hidden" style="color:#d85b47; margin-bottom:12px; font-weight:600; font-size:13px"></div>
+      <input id="pwStep2New" type="password" placeholder="New password">
+      <input id="pwStep2Confirm" type="password" placeholder="Confirm new password">
+      <p class="muted" style="font-size:11px; margin-top:4px">Min 8 chars, uppercase, lowercase, and a number</p>
+      <div class="modal-actions">
+        <button id="pwStep2Cancel" class="btn">Cancel</button>
+        <button id="pwStep2Save" class="btn primary">Update password</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Create Trip Modal -->
   <div id="modal" class="modal-bg hidden">
     <div class="modal">
       <h2 style="margin-bottom:10px">Create a trip</h2>
       <p class="muted" style="margin-bottom:30px">Set the foundation for your next adventure.</p>
-      
-      <input id="dest" placeholder="Destination (e.g. Seoul, South Korea)">
-      <input id="dates" placeholder="Dates (e.g. 4-9 December)">
-      <input id="budget" placeholder="Budget (e.g. $1,200 pp)">
+
+      <label class="muted">Destination</label>
+      <input id="dest" placeholder="e.g. Seoul, South Korea">
+
+      <div class="form-row">
+        <div class="form-field">
+          <label class="muted">Start date</label>
+          <input id="startDate" type="date" placeholder="Select start date">
+        </div>
+        <div class="form-field">
+          <label class="muted">End date</label>
+          <input id="endDate" type="date" placeholder="Select end date">
+        </div>
+      </div>
+
+      <label class="muted">Budget per person</label>
+      <div class="budget-row">
+        <div class="custom-select" id="currencyWrap">
+          <button type="button" class="select-trigger" id="currencyTrigger">A$ AUD</button>
+          <div class="select-dropdown hidden" id="currencyDropdown">
+            <div class="select-option" data-value="$">$ USD</div>
+            <div class="select-option" data-value="€">€ EUR</div>
+            <div class="select-option" data-value="£">£ GBP</div>
+            <div class="select-option" data-value="¥">¥ JPY</div>
+            <div class="select-option selected" data-value="A$">A$ AUD</div>
+          </div>
+          <input type="hidden" id="currency" value="A$">
+        </div>
+        <input id="budget" type="number" min="0" step="50" placeholder="0">
+      </div>
+
+      <label class="muted">Travellers</label>
       <input id="people" type="number" min="1" value="4" placeholder="Number of travellers">
-      
+
       <div class="modal-actions">
         <button id="cancel" class="btn">Cancel</button>
         <button id="create" class="btn primary">Create trip →</button>
@@ -126,8 +211,104 @@
     </div>
   </div>
 
+  <!-- Edit Trip Modal -->
+  <div id="editTripModal" class="modal-bg hidden">
+    <div class="modal">
+      <h2 style="margin-bottom:10px">Edit trip</h2>
+      <p class="muted" style="margin-bottom:30px">Update your trip details.</p>
+
+      <label class="muted">Destination</label>
+      <input id="editDest" placeholder="Destination">
+
+      <div class="form-row">
+        <div class="form-field">
+          <label class="muted">Start date</label>
+          <input id="editStartDate" type="date" placeholder="Select start date">
+        </div>
+        <div class="form-field">
+          <label class="muted">End date</label>
+          <input id="editEndDate" type="date" placeholder="Select end date">
+        </div>
+      </div>
+
+      <label class="muted">Budget per person</label>
+      <div class="budget-row">
+        <div class="custom-select" id="editCurrencyWrap">
+          <button type="button" class="select-trigger" id="editCurrencyTrigger">A$ AUD</button>
+          <div class="select-dropdown hidden" id="editCurrencyDropdown">
+            <div class="select-option" data-value="$">$ USD</div>
+            <div class="select-option" data-value="€">€ EUR</div>
+            <div class="select-option" data-value="£">£ GBP</div>
+            <div class="select-option" data-value="¥">¥ JPY</div>
+            <div class="select-option selected" data-value="A$">A$ AUD</div>
+          </div>
+          <input type="hidden" id="editCurrency" value="A$">
+        </div>
+        <input id="editBudget" type="number" min="0" step="50" placeholder="0">
+      </div>
+
+      <label class="muted" style="margin-top:8px">Cover image</label>
+      <div class="image-picker" id="editImagePicker"></div>
+      <div style="text-align:center; margin:8px 0 4px">
+        <label class="btn" style="cursor:pointer; font-size:12px; padding:8px 16px; display:inline-flex; gap:6px; align-items:center">
+          Upload your own image
+          <input type="file" id="editImageUpload" accept="image/*" style="display:none">
+        </label>
+      </div>
+
+      <div class="modal-actions">
+        <button id="editTripCancel" class="btn">Cancel</button>
+        <button id="editTripSave" class="btn primary">Save changes</button>
+      </div>
+      <div style="margin-top:30px; padding-top:20px; border-top:1px solid var(--border)">
+        <p class="muted" style="margin-bottom:10px">Danger zone</p>
+        <button id="deleteTrip" class="btn wide" style="background:#fef2f2; color:#d85b47; border-color:#d85b47">Delete this trip</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirm Dialog -->
+  <div id="confirmModal" class="modal-bg hidden">
+    <div class="modal" style="max-width:420px; text-align:center">
+      <div id="confirmIcon" style="font-size:48px; margin-bottom:16px"></div>
+      <h2 id="confirmTitle" style="margin-bottom:8px"></h2>
+      <p id="confirmDesc" class="muted" style="margin-bottom:24px"></p>
+      <div id="confirmExtra"></div>
+      <div class="modal-actions" style="justify-content:center">
+        <button id="confirmNo" class="btn">Cancel</button>
+        <button id="confirmYes" class="btn" style="background:#fef2f2; color:#d85b47; border-color:#d85b47"></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settle Up Modal -->
+  <div id="settleModal" class="modal-bg hidden">
+    <div class="modal" style="max-width:400px">
+      <button class="modal-close" onclick="document.getElementById('settleModal').classList.add('hidden')">&times;</button>
+      <h2>Record a Payment</h2>
+      <p class="muted">Pay someone back to settle a specific balance.</p>
+      
+      <div style="margin-top:20px">
+        <label class="muted" style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">Who is paying?</label>
+        <select id="settlePayer" style="width:100%;padding:10px;border-radius:10px;border:1.5px solid var(--border);margin-bottom:12px;font-size:14px"></select>
+        
+        <label class="muted" style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">Who are they paying?</label>
+        <select id="settleRecipient" style="width:100%;padding:10px;border-radius:10px;border:1.5px solid var(--border);margin-bottom:12px;font-size:14px"></select>
+        
+        <label class="muted" style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">Amount</label>
+        <div style="display:flex;align-items:center;margin-bottom:20px;border:1.5px solid var(--border);border-radius:10px;overflow:hidden">
+          <span style="padding:10px 16px;background:var(--bg);color:var(--text-muted);font-weight:600;border-right:1.5px solid var(--border)">$</span>
+          <input id="settleAmount" type="number" min="0.01" step="0.01" placeholder="0.00" style="border:none;flex:1;padding:10px;font-size:16px;margin:0">
+        </div>
+      </div>
+      
+      <button id="settleSubmitBtn" class="btn primary wide">Record Payment</button>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden"></div>
 
-  <script src="app.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+  <script src="app.js?v=14"></script>
 </body>
 </html>

@@ -7,4 +7,7 @@ public class UpdateStopRequest {
     private String time;
     private String name;
     private String note;
+    private String category;
+    private Integer dayNumber;
+    private Integer duration;
 }

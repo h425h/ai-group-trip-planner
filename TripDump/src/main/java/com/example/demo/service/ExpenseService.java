@@ -25,7 +25,7 @@ public class ExpenseService {
     }
 
     @Transactional
-    public Expense addExpense(Long tripId, Long paidById, BigDecimal amount, String currency, String category, String description) {
+    public Expense addExpense(Long tripId, Long paidById, BigDecimal amount, String currency, String category, String description, List<Long> splitAmong) {
         Trip trip = tripRepository.findById(tripId)
                 .orElseThrow(() -> new IllegalArgumentException("Trip not found"));
         User paidBy = userRepository.findById(paidById)
@@ -39,9 +39,22 @@ public class ExpenseService {
         expense = expenseRepository.save(expense);
 
         List<TripMember> members = tripMemberRepository.findByTripId(tripId);
-        BigDecimal share = amount.divide(BigDecimal.valueOf(members.size()), 2, RoundingMode.HALF_UP);
+        List<TripMember> splitMembers;
+        if (splitAmong != null && !splitAmong.isEmpty()) {
+            Set<Long> splitSet = new HashSet<>(splitAmong);
+            splitMembers = members.stream()
+                    .filter(m -> splitSet.contains(m.getUser().getId()))
+                    .toList();
+            if (splitMembers.isEmpty()) {
+                splitMembers = members;
+            }
+        } else {
+            splitMembers = members;
+        }
 
-        for (TripMember m : members) {
+        BigDecimal share = amount.divide(BigDecimal.valueOf(splitMembers.size()), 2, RoundingMode.HALF_UP);
+
+        for (TripMember m : splitMembers) {
             expenseShareRepository.save(ExpenseShare.builder()
                     .expense(expense).user(m.getUser())
                     .amount(share).settled(false)
@@ -97,7 +110,7 @@ public class ExpenseService {
                     "userId", uid,
                     "name", m.getUser().getName(),
                     "paid", paid.getOrDefault(uid, BigDecimal.ZERO),
-                    "owes", owed.getOrDefault(uid, BigDecimal.ZERO),
+                    "share", owed.getOrDefault(uid, BigDecimal.ZERO),
                     "net", net
             ));
         }

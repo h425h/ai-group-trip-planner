@@ -27,6 +27,10 @@ public class ItineraryStop {
 
     private String time;
 
+    private Integer duration;
+
+    private String endTime;
+
     private String name;
 
     private String location;

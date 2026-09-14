@@ -11,5 +11,6 @@ public interface VoteRepository extends JpaRepository<Vote, Long> {
     boolean existsByItemIdAndUserId(Long itemId, Long userId);
     int countByItemId(Long itemId);
     void deleteByItemId(Long itemId);
+    void deleteByUserId(Long userId);
     List<Vote> findByItemIdIn(List<Long> itemIds);
 }
