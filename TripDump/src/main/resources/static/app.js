@@ -1057,84 +1057,102 @@ function renderItinerary(c) {
 
       <div>
         ${sel ? `
-        <div class="panel" style="border-left:3px solid var(--primary)">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
-            <h3 style="margin:0;font-size:18px">Edit stop</h3>
-            <div style="display:flex;gap:6px;align-items:center">
+        <div class="collapse-section" style="margin-bottom:12px">
+          <button class="collapse-header open" id="editToggle">
+            <div style="display:flex;align-items:center;gap:10px">
+              <h3 style="margin:0;font-size:16px">Edit Stop</h3>
               ${catBadge(sel.category)}
               ${statusHtml(sel.status)}
             </div>
-          </div>
-          <label class="muted" style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">Time</label>
-          ${timePicker('et', sel.time)}
-          <label class="muted" style="font-size:12px;font-weight:600;display:block;margin:12px 0 4px">Activity name</label>
-          <input id="editName" value="${sel.name}" style="margin:0;font-size:13px">
-          <div style="display:flex;gap:12px;margin-top:12px">
-            <div style="flex:1">
-              <label class="muted" style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">Notes</label>
-              <textarea id="editNote" style="min-height:60px;margin:0;font-size:13px">${sel.note || ''}</textarea>
+            <svg class="collapse-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="collapse-body" id="editBody">
+            <label class="muted" style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">Time</label>
+            ${timePicker('et', sel.time)}
+            <label class="muted" style="font-size:12px;font-weight:600;display:block;margin:12px 0 4px">Activity name</label>
+            <input id="editName" value="${sel.name}" style="margin:0;font-size:13px">
+            <div style="display:flex;gap:12px;margin-top:12px">
+              <div style="flex:1">
+                <label class="muted" style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">Notes</label>
+                <textarea id="editNote" style="min-height:60px;margin:0;font-size:13px">${sel.note || ''}</textarea>
+              </div>
+              <div>
+                <label class="muted" style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">Category</label>
+                <select id="editCat" style="padding:10px;border-radius:10px;border:1.5px solid var(--border);width:120px;font-size:13px;margin:6px 0 10px">
+                  <option value="ACTIVITY" ${sel.category === 'ACTIVITY' ? 'selected' : ''}>Activity</option>
+                  <option value="FOOD" ${sel.category === 'FOOD' ? 'selected' : ''}>Food</option>
+                  <option value="STAY" ${sel.category === 'STAY' ? 'selected' : ''}>Stay</option>
+                  <option value="TRANSPORT" ${sel.category === 'TRANSPORT' ? 'selected' : ''}>Transport</option>
+                  <option value="MISC" ${sel.category === 'MISC' ? 'selected' : ''}>Misc</option>
+                </select>
+              </div>
             </div>
-            <div>
-              <label class="muted" style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">Category</label>
-              <select id="editCat" style="padding:10px;border-radius:10px;border:1.5px solid var(--border);width:120px;font-size:13px;margin:6px 0 10px">
-                <option value="ACTIVITY" ${sel.category === 'ACTIVITY' ? 'selected' : ''}>Activity</option>
-                <option value="FOOD" ${sel.category === 'FOOD' ? 'selected' : ''}>Food</option>
-                <option value="STAY" ${sel.category === 'STAY' ? 'selected' : ''}>Stay</option>
-                <option value="TRANSPORT" ${sel.category === 'TRANSPORT' ? 'selected' : ''}>Transport</option>
-                <option value="MISC" ${sel.category === 'MISC' ? 'selected' : ''}>Misc</option>
-              </select>
+            <div style="display:flex;gap:12px;margin-top:12px">
+              <div>
+                <label class="muted" style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">Duration (minutes)</label>
+                <input id="editDuration" type="number" min="5" step="5" value="${sel.duration || ''}" placeholder="e.g. 60" style="margin:0;font-size:13px;width:120px" ${isViewer() ? 'disabled' : ''}>
+              </div>
+              <div>
+                <label class="muted" style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">Day</label>
+                <select id="editDay" style="padding:10px;border-radius:10px;border:1.5px solid var(--border);width:120px;font-size:13px;margin:0" ${isViewer() ? 'disabled' : ''}>
+                  ${Array.from({length: dayCount}, (_, i) => i+1).map(d =>
+                      `<option value="${d}" ${d === sel.dayNumber ? 'selected' : ''}>Day ${d}</option>`
+                  ).join('')}
+                  <option value="0" ${sel.dayNumber === 0 ? 'selected' : ''}>Backlog</option>
+                </select>
+              </div>
             </div>
-          </div>
-          <div style="display:flex;gap:12px;margin-top:12px">
-            <div>
-              <label class="muted" style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">Duration (minutes)</label>
-              <input id="editDuration" type="number" min="5" step="5" value="${sel.duration || ''}" placeholder="e.g. 60" style="margin:0;font-size:13px;width:120px" ${isViewer() ? 'disabled' : ''}>
+            ${!isViewer() ? `
+            <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">
+              <button id="saveEdit" class="btn primary" style="flex:1;padding:10px 16px;font-size:13px">Save changes</button>
+              ${sel.status !== 'CONFIRMED' ? `<button id="confirmItem" class="btn" style="background:#e8f5e9;border-color:#2e7d32;color:#2e7d32;padding:10px 16px;font-size:13px">Confirm</button>` : ''}
+              ${sel.status !== 'DISCARDED' ? `<button id="discardItem" class="btn" style="color:#999;padding:10px 16px;font-size:13px">Discard</button>` : ''}
+              <button id="deleteItem" class="btn" style="color:var(--danger);padding:10px 16px;font-size:13px">Delete</button>
             </div>
-            <div>
-              <label class="muted" style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">Day</label>
-              <select id="editDay" style="padding:10px;border-radius:10px;border:1.5px solid var(--border);width:120px;font-size:13px;margin:0" ${isViewer() ? 'disabled' : ''}>
-                ${Array.from({length: dayCount}, (_, i) => i+1).map(d =>
-                    `<option value="${d}" ${d === sel.dayNumber ? 'selected' : ''}>Day ${d}</option>`
-                ).join('')}
-                <option value="0" ${sel.dayNumber === 0 ? 'selected' : ''}>Backlog</option>
-              </select>
-            </div>
+            ` : ''}
           </div>
-          ${!isViewer() ? `
-          <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">
-            <button id="saveEdit" class="btn primary" style="flex:1;padding:10px 16px;font-size:13px">Save changes</button>
-            ${sel.status !== 'CONFIRMED' ? `<button id="confirmItem" class="btn" style="background:#e8f5e9;border-color:#2e7d32;color:#2e7d32;padding:10px 16px;font-size:13px">Confirm</button>` : ''}
-            ${sel.status !== 'DISCARDED' ? `<button id="discardItem" class="btn" style="color:#999;padding:10px 16px;font-size:13px">Discard</button>` : ''}
-            <button id="deleteItem" class="btn" style="color:var(--danger);padding:10px 16px;font-size:13px">Delete</button>
-          </div>
-          ` : ''}
         </div>` : ''}
 
         ${!isViewer() ? `
-        <div class="panel" style="margin-top:${sel ? '16px' : '0'}">
-          <h3 style="margin:0 0 16px;font-size:18px">Propose an activity</h3>
-          <label class="muted" style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">Time</label>
-          ${timePicker('pt', '12:00')}
-          <label class="muted" style="font-size:12px;font-weight:600;display:block;margin:12px 0 4px">Activity name</label>
-          <input id="propName" placeholder="e.g. Visit the night market" style="margin:0;font-size:13px">
-          <div style="display:flex;gap:12px;margin-top:12px">
-            <div style="flex:1">
-              <label class="muted" style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">Why? (optional)</label>
-              <input id="propNote" placeholder="Looks amazing from reviews" style="margin:6px 0 10px;font-size:13px">
+        <div class="collapse-section">
+          <button class="collapse-header" id="proposeToggle">
+            <h3 style="margin:0;font-size:16px">Propose an Activity</h3>
+            <svg class="collapse-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="collapse-body hidden" id="proposeBody">
+            <label class="muted" style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">Time</label>
+            ${timePicker('pt', '12:00')}
+            <label class="muted" style="font-size:12px;font-weight:600;display:block;margin:12px 0 4px">Activity name</label>
+            <input id="propName" placeholder="e.g. Visit the night market" style="margin:0;font-size:13px">
+            <div style="display:flex;gap:12px;margin-top:12px">
+              <div style="flex:1">
+                <label class="muted" style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">Why? (optional)</label>
+                <input id="propNote" placeholder="Looks amazing from reviews" style="margin:6px 0 10px;font-size:13px">
+              </div>
+              <div>
+                <label class="muted" style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">Category</label>
+                <select id="propCat" style="padding:10px;border-radius:10px;border:1.5px solid var(--border);width:120px;font-size:13px;margin:6px 0 10px">
+                  <option value="ACTIVITY">Activity</option><option value="FOOD">Food</option><option value="STAY">Stay</option><option value="TRANSPORT">Transport</option><option value="MISC">Misc</option>
+                </select>
+              </div>
             </div>
-            <div>
-              <label class="muted" style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">Category</label>
-              <select id="propCat" style="padding:10px;border-radius:10px;border:1.5px solid var(--border);width:120px;font-size:13px;margin:6px 0 10px">
-                <option value="ACTIVITY">Activity</option><option value="FOOD">Food</option><option value="STAY">Stay</option><option value="TRANSPORT">Transport</option><option value="MISC">Misc</option>
-              </select>
-            </div>
+            <label class="muted" style="font-size:12px;font-weight:600;display:block;margin:12px 0 4px">Duration (minutes)</label>
+            <input id="propDuration" type="number" min="5" step="5" placeholder="e.g. 60" style="margin:0;font-size:13px">
+            <button id="proposeBtn" class="btn primary wide" style="font-size:13px;margin-top:12px">Propose activity</button>
           </div>
-          <label class="muted" style="font-size:12px;font-weight:600;display:block;margin:12px 0 4px">Duration (minutes)</label>
-          <input id="propDuration" type="number" min="5" step="5" placeholder="e.g. 60" style="margin:0;font-size:13px">
-          <button id="proposeBtn" class="btn primary wide" style="font-size:13px;margin-top:12px">Propose activity</button>
         </div>` : ''}
       </div>
     </div>`;
+
+    // Collapse toggles
+    if ($('editToggle')) $('editToggle').onclick = () => {
+        $('editToggle').classList.toggle('open');
+        $('editBody').classList.toggle('hidden');
+    };
+    if ($('proposeToggle')) $('proposeToggle').onclick = () => {
+        $('proposeToggle').classList.toggle('open');
+        $('proposeBody').classList.toggle('hidden');
+    };
 
     // Day pills
     document.querySelectorAll('.day-pill').forEach(b => b.onclick = () => {
