@@ -41,5 +41,5 @@ cookie.txt
 server.log
 server.pid
 uploads/
-TripDump/src/main/resources/application.properties
+src/main/resources/application.properties
 ../.claude/
