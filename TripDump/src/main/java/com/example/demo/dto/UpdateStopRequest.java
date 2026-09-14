@@ -1,0 +1,10 @@
+package com.example.demo.dto;
+
+import lombok.Data;
+
+@Data
+public class UpdateStopRequest {
+    private String time;
+    private String name;
+    private String note;
+}

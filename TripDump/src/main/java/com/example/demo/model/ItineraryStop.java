@@ -1,0 +1,62 @@
+package com.example.demo.model;
+
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import jakarta.persistence.*;
+import lombok.*;
+
+@Entity
+@Table(name = "itinerary_stop")
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+public class ItineraryStop {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @JsonIgnore
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "trip_id", nullable = false)
+    private Trip trip;
+
+    private int dayNumber;
+
+    private int orderIndex;
+
+    private String time;
+
+    private String name;
+
+    private String location;
+
+    private String note;
+
+    @Builder.Default
+    private String category = "ACTIVITY";
+
+    @Builder.Default
+    private String source = "AI";
+
+    private String aiReason;
+
+    @Builder.Default
+    private String status = "PROPOSED";
+
+    @JsonIgnore
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "created_by")
+    private User createdBy;
+
+    @JsonIgnore
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "inspiration_id")
+    private Inspiration inspiration;
+
+    @Transient
+    private int voteCount;
+
+    @Transient
+    private boolean votedByCurrentUser;
+}

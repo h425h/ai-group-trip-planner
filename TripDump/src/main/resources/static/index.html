@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Roamly | Trip Planning Reimagined</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+
+  <!-- Auth Screen -->
+  <section id="auth">
+    <div class="art">
+      <div class="brand"><span class="logo">✦</span><b>Roamly</b></div>
+      <h1>Your group chat is not a trip planner.</h1>
+      <p>Videos, voice notes, screenshots, PDFs and random ideas become one shared, intelligent trip itinerary.</p>
+    </div>
+    <div class="form">
+      <div class="card">
+        <div id="authMode" class="muted">WELCOME BACK</div>
+        <h2 id="authTitle" style="font-size:32px; margin:10px 0 30px">Ready to roam?</h2>
+        <div id="authError" class="error hidden" style="color:#d85b47; margin-bottom:15px; font-weight:600"></div>
+        
+        <input id="signupName" class="hidden" placeholder="Full name">
+        <input id="authEmail" type="email" placeholder="Email address">
+        <input id="authPassword" type="password" placeholder="Password">
+        
+        <button id="login" class="btn primary wide" style="margin-top:20px; height:54px">Log in</button>
+        <button id="authToggle" class="btn wide" style="border:0; background:transparent; color:var(--primary); margin-top:15px">New here? Create an account</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main App -->
+  <section id="app" class="hidden">
+    <header class="top">
+      <div class="brand">
+        <span class="logo">✦</span>
+        <div>
+          <b>Roamly</b>
+          <div class="muted">Trips made from everyone's chaos.</div>
+        </div>
+      </div>
+      <div style="display:flex; gap:12px; align-items:center">
+        <button id="topNew" class="btn">+ New trip</button>
+        <div class="profile-wrap">
+          <button id="profile" class="profile">AA</button>
+          <div id="menu" class="menu hidden">
+            <button id="accountBtn">Account Settings</button>
+            <button id="logout" style="color:#d85b47">Log out</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main id="dashboard">
+      <div class="heading">
+        <div>
+          <div class="muted">YOUR TRIPS</div>
+          <h2>Where to next?</h2>
+        </div>
+        <button id="newTrip" class="btn primary">+ Create a trip</button>
+      </div>
+      <div id="tripGrid" class="grid"></div>
+    </main>
+
+    <main id="tripView" class="hidden">
+      <aside class="side">
+        <button id="back" style="margin-bottom:20px; font-weight:700">← All trips</button>
+        <button class="active" data-tab="inspire">✦ Inspirations</button>
+        <button data-tab="itinerary">⌁ Itinerary</button>
+        <button data-tab="friends">◉ Friends</button>
+        <button data-tab="budget">$ Budget</button>
+      </aside>
+      
+      <section style="flex:1">
+        <div class="hero">
+          <div style="position:relative; z-index:2">
+            <div class="muted" style="color:rgba(255,255,255,0.7)">GROUP TRIP</div>
+            <h2 id="heroTitle"></h2>
+            <p id="heroMeta" style="margin:5px 0 0; opacity:0.8"></p>
+          </div>
+        </div>
+        <div id="content"></div>
+      </section>
+    </main>
+  </section>
+
+  <!-- Modals -->
+  <div id="accountModal" class="modal-bg hidden">
+    <div class="modal">
+      <div class="muted">ACCOUNT</div>
+      <h2 style="margin:10px 0">Your details</h2>
+      <p class="muted" style="margin-bottom:25px">Update your personal information.</p>
+      
+      <label class="muted">Name</label>
+      <input id="accountName" placeholder="Name">
+      
+      <label class="muted">Email</label>
+      <input id="accountEmail" type="email" placeholder="Email">
+      
+      <div class="modal-actions">
+        <button id="accountCancel" class="btn">Cancel</button>
+        <button id="accountSave" class="btn primary">Save changes</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal" class="modal-bg hidden">
+    <div class="modal">
+      <h2 style="margin-bottom:10px">Create a trip</h2>
+      <p class="muted" style="margin-bottom:30px">Set the foundation for your next adventure.</p>
+      
+      <input id="dest" placeholder="Destination (e.g. Seoul, South Korea)">
+      <input id="dates" placeholder="Dates (e.g. 4-9 December)">
+      <input id="budget" placeholder="Budget (e.g. $1,200 pp)">
+      <input id="people" type="number" min="1" value="4" placeholder="Number of travellers">
+      
+      <div class="modal-actions">
+        <button id="cancel" class="btn">Cancel</button>
+        <button id="create" class="btn primary">Create trip →</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
