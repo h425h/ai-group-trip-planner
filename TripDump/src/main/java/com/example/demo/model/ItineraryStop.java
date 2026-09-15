@@ -45,6 +45,8 @@ public class ItineraryStop {
 
     private String aiReason;
 
+    private Double estimatedCostPerPerson;
+
     @Builder.Default
     private String status = "PROPOSED";
 

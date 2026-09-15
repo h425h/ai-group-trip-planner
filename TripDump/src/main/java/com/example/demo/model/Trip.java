@@ -16,6 +16,8 @@ public class Trip {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    private String country;
+
     @Column(nullable = false)
     private String city;
 

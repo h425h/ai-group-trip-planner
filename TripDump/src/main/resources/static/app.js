@@ -6,7 +6,9 @@ let selectedTripImage = null;
 let verifiedCurrentPassword = null;
 let chatPollInterval = null;
 let notifInterval = null;
+let tripPollInterval = null;
 let lastAiResults = null;
+let aiAvailable = null;
 
 const TRIP_IMAGES = [
     'https://images.unsplash.com/photo-1503220317375-aaad61436b1b?auto=format&fit=crop&w=1400&q=80',
@@ -58,6 +60,42 @@ function catClass(cat) {
     if (c === 'transport') return 'cat-transport';
     if (c === 'misc') return 'cat-misc';
     return 'cat-activity';
+}
+
+// --- Leg helpers (multi-city trips) ---
+function addLegRow(containerId, city, startDay, endDay) {
+    const container = $(containerId);
+    const row = document.createElement('div');
+    row.className = 'leg-row';
+    row.innerHTML = `
+        <input class="leg-city" placeholder="City" value="${city || ''}" style="flex:1;font-size:13px;margin:0">
+        <input class="leg-start" type="number" min="1" placeholder="From day" value="${startDay || ''}" style="width:80px;font-size:13px;margin:0;text-align:center">
+        <span style="color:var(--text-muted);font-size:12px;padding:0 2px">to</span>
+        <input class="leg-end" type="number" min="1" placeholder="To day" value="${endDay || ''}" style="width:80px;font-size:13px;margin:0;text-align:center">
+        <button type="button" class="leg-remove" style="background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:18px;padding:4px 8px">&times;</button>
+    `;
+    row.querySelector('.leg-remove').onclick = () => row.remove();
+    container.appendChild(row);
+}
+
+function getLegs(containerId) {
+    const rows = $(containerId).querySelectorAll('.leg-row');
+    const legs = [];
+    rows.forEach(r => {
+        const city = r.querySelector('.leg-city').value.trim();
+        const startDay = parseInt(r.querySelector('.leg-start').value);
+        const endDay = parseInt(r.querySelector('.leg-end').value);
+        if (city && startDay && endDay) legs.push({ city, startDay, endDay });
+    });
+    return legs;
+}
+
+function getCityForDay(day) {
+    const legs = tripDetail?.legs || [];
+    for (const leg of legs) {
+        if (day >= leg.startDay && day <= leg.endDay) return leg.city;
+    }
+    return tripDetail?.trip?.city || '';
 }
 
 // --- Confirm Dialog ---
@@ -309,7 +347,7 @@ async function pollNotifications() {
                 <div class="notif-item">
                     <div style="flex:1;min-width:0">
                         <b style="font-size:13px">${inv.tripName}</b>
-                        <div class="muted" style="font-size:11px">Invited by ${inv.invitedByName}</div>
+                        <div class="muted" style="font-size:11px">Invited by ${inv.invitedBy}</div>
                     </div>
                     <div class="notif-actions">
                         <button class="notif-accept" data-iid="${inv.id}" title="Accept">✓</button>
@@ -346,6 +384,7 @@ document.addEventListener('click', (e) => {
 if ($('logout')) {
     $('logout').onclick = async () => {
         stopChatPolling();
+        stopTripPolling();
         if (notifInterval) { clearInterval(notifInterval); notifInterval = null; }
         await api('/api/auth/logout', { method: 'POST' });
         currentUser = null; tripDetail = null;
@@ -460,6 +499,7 @@ if ($('brandHome')) {
     $('brandHome').onclick = async () => {
         if (tripDetail) {
             stopChatPolling();
+            stopTripPolling();
             $('tripView').classList.add('hidden'); $('dashboard').classList.remove('hidden');
             tripDetail = null; await renderDashboard();
         }
@@ -505,8 +545,13 @@ async function renderDashboard() {
 }
 
 // --- Trip Detail ---
+function stopTripPolling() {
+    if (tripPollInterval) { clearInterval(tripPollInterval); tripPollInterval = null; }
+}
+
 async function openTrip(id) {
     tripDetail = await api('/api/trips/' + id);
+    try { const st = await api('/api/trips/ai/status'); aiAvailable = st.available; } catch(e) { aiAvailable = false; }
     $('dashboard').classList.add('hidden'); $('tripView').classList.remove('hidden');
     $('heroTitle').textContent = tripDetail.trip.title;
     $('heroMeta').textContent = `${tripDetail.trip.dates} · ${tripDetail.memberCount} travellers · ${tripDetail.trip.budget}`;
@@ -521,6 +566,20 @@ async function openTrip(id) {
 
     currentDay = 1; selectedStopIndex = 0;
     showTab('inspire');
+
+    stopTripPolling();
+    tripPollInterval = setInterval(async () => {
+        if (!tripDetail) return stopTripPolling();
+        try {
+            const prev = JSON.stringify(tripDetail);
+            await refreshTrip();
+            if (JSON.stringify(tripDetail) !== prev) {
+                $('heroTitle').textContent = tripDetail.trip.title;
+                $('heroMeta').textContent = `${tripDetail.trip.dates} · ${tripDetail.memberCount} travellers · ${tripDetail.trip.budget}`;
+                showTab(currentTab);
+            }
+        } catch(e) {}
+    }, 8000);
 }
 
 async function refreshTrip() {
@@ -530,6 +589,7 @@ async function refreshTrip() {
 if ($('back')) {
     $('back').onclick = async () => {
         stopChatPolling();
+        stopTripPolling();
         $('tripView').classList.add('hidden'); $('dashboard').classList.remove('hidden');
         tripDetail = null; await renderDashboard();
     };
@@ -562,28 +622,71 @@ function showAiResults(stops) {
         if (c === 'MEDIUM') return '<span style="background:#fff3e0;color:#e65100;font-size:10px;padding:2px 8px;border-radius:20px;font-weight:600">MEDIUM</span>';
         return '<span style="background:#fce4ec;color:#c62828;font-size:10px;padding:2px 8px;border-radius:20px;font-weight:600">NEEDS REVIEW</span>';
     };
-    const catIcon = (cat) => {
-        if (cat === 'FOOD') return '\u{1F374}';
-        if (cat === 'STAY') return '\u{1F3E8}';
-        if (cat === 'TRANSPORT') return '\u{1F697}';
-        if (cat === 'MISC') return '\u{2753}';
-        return '\u{1F3AF}';
+    const catLabel = (cat) => {
+        if (cat === 'FOOD') return 'Food';
+        if (cat === 'STAY') return 'Stay';
+        if (cat === 'TRANSPORT') return 'Transport';
+        if (cat === 'MISC') return 'Misc';
+        return 'Activity';
     };
-    area.innerHTML = `<p class="muted" style="font-size:12px;font-weight:600;margin-bottom:8px">GENERATED ${stops.length} EVENT${stops.length !== 1 ? 'S' : ''}</p>` +
-        stops.map(s => `<div style="background:#fff;border:1.5px solid var(--border);border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:10px">
-            <span style="font-size:20px">${catIcon(s.category)}</span>
-            <div style="flex:1;min-width:0">
-                <div style="font-weight:600;font-size:13px">${s.name}</div>
-                <div class="muted" style="font-size:11px;margin-top:2px">${s.time || ''}${s.duration ? ' · ' + s.duration + 'min' : ''}</div>
+    const costHtml = (s) => {
+        if (s.estimatedCostPerPerson != null && s.estimatedCostPerPerson > 0) {
+            const sym = s.currency === 'AUD' ? 'A$' : s.currency === 'EUR' ? '€' : s.currency === 'GBP' ? '£' : s.currency === 'JPY' ? '¥' : '$';
+            return `<span style="color:#1976d2;font-weight:600;font-size:11px">${sym}${Math.round(s.estimatedCostPerPerson)}/pp</span>`;
+        }
+        if (s.estimatedCostPerPerson === 0) return '<span style="color:#2e7d32;font-weight:600;font-size:11px">Free</span>';
+        return '';
+    };
+    const totalCost = stops.reduce((sum, s) => sum + (s.estimatedCostPerPerson || 0), 0);
+    const currency = stops[0]?.currency || 'USD';
+    const sym = currency === 'AUD' ? 'A$' : currency === 'EUR' ? '€' : currency === 'GBP' ? '£' : currency === 'JPY' ? '¥' : '$';
+
+    const locationWarn = (s) => {
+        if (!s.locationWarning) return '';
+        return `<div class="location-warning">
+            <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px">
+                <span style="font-size:14px">&#9888;</span>
+                <b style="font-size:11px;color:#b45309">Not in your current city</b>
+                ${s.travelOptions ? `<span style="font-size:10px;color:var(--text-muted);margin-left:auto">${s.travelOptions}</span>` : ''}
             </div>
-            ${confBadge(s.confidence)}
+            <span style="font-size:11px;color:#92400e">${s.locationWarning}</span>
+        </div>`;
+    };
+
+    area.innerHTML = `<p class="muted" style="font-size:12px;font-weight:600;margin-bottom:8px">GENERATED ${stops.length} EVENT${stops.length !== 1 ? 'S' : ''}${totalCost > 0 ? ` · Est. ${sym}${Math.round(totalCost)}/pp total` : ''}</p>` +
+        stops.map(s => `<div style="background:#fff;border:1.5px solid ${s.locationWarning ? '#fbbf24' : 'var(--border)'};border-radius:12px;padding:12px 14px">
+            <div style="display:flex;align-items:center;gap:10px">
+                <span class="${catClass(s.category)}" style="font-size:11px;padding:4px 8px;border-radius:8px;font-weight:700">${catLabel(s.category)}</span>
+                <div style="flex:1;min-width:0">
+                    <div style="font-weight:600;font-size:13px">${s.name}${s.suggestedCity ? ` <span class="muted" style="font-size:11px;font-weight:400">(${s.suggestedCity})</span>` : ''}${s.dayNumber ? ` <span class="muted" style="font-size:10px;font-weight:400">Day ${s.dayNumber}</span>` : ''}</div>
+                    <div class="muted" style="font-size:11px;margin-top:2px">${s.time || ''}${s.duration ? ' · ' + s.duration + 'min' : ''}${costHtml(s) ? ' · ' + costHtml(s) : ''}</div>
+                </div>
+                ${confBadge(s.confidence)}
+            </div>
+            ${locationWarn(s)}
         </div>`).join('') +
-        '<p class="muted" style="font-size:11px;text-align:center;margin-top:8px">Events added to Day 1 as proposed. Move or edit them in the Itinerary tab.</p>';
+        '<p class="muted" style="font-size:11px;text-align:center;margin-top:8px">Events added as proposed. Move or edit them in the Itinerary tab.</p>';
 }
 
 async function handleSmartAdd(tripId, type, content, metadata, btn, c) {
     if (btn) { btn.classList.add('loading'); btn.disabled = true; }
     const area = document.getElementById('aiResults');
+
+    if (!aiAvailable) {
+        try {
+            await api('/api/trips/' + tripId + '/inspirations', {
+                method: 'POST',
+                body: JSON.stringify({ type, content, metadata })
+            });
+            await refreshTrip();
+            lastAiResults = null;
+            say('Inspiration saved (AI unavailable)');
+            renderInspire(c);
+        } catch (e) { say(e.message); }
+        if (btn) { btn.classList.remove('loading'); btn.disabled = false; }
+        return;
+    }
+
     if (area) area.innerHTML = '<div style="text-align:center;padding:20px"><div class="loading" style="display:inline-block;width:24px;height:24px;border:3px solid var(--border);border-top-color:var(--primary);border-radius:50%;animation:spin .6s linear infinite"></div><p class="muted" style="margin-top:10px;font-size:13px">Gemini is analyzing your inspiration...</p></div>';
     try {
         const result = await api('/api/trips/' + tripId + '/inspirations/smart', {
@@ -599,7 +702,8 @@ async function handleSmartAdd(tripId, type, content, metadata, btn, c) {
             say('Inspiration added');
         } else {
             lastAiResults = null;
-            say('Inspiration added');
+            aiAvailable = false;
+            say('Inspiration saved (AI unavailable)');
         }
         renderInspire(c);
     } catch (e) {
@@ -634,6 +738,7 @@ function renderInspire(c) {
     c.innerHTML = `
     <div class="two">
       <div class="panel">
+        ${!isViewer() ? `
         <h3>Add an inspiration</h3>
         <p class="muted">Text, video, voice, document, image or link.</p>
         <div class="formats">
@@ -648,6 +753,7 @@ function renderInspire(c) {
           <textarea id="idea" placeholder="I want cinematic streets, a rooftop view and late-night food."></textarea>
           <button id="addIdea" class="btn primary wide" style="margin-top:16px">Add to trip</button>
         </div>
+        ` : '<h3>Inspirations</h3><p class="muted">You have view-only access to this trip.</p>'}
         <div style="margin-top:24px">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
             <b style="font-size:14px">${insps.length} inspiration${insps.length !== 1 ? 's' : ''}</b>
@@ -655,14 +761,23 @@ function renderInspire(c) {
           <div id="feed">${feedHtml}</div>
         </div>
       </div>
+      ${!isViewer() ? `
       <div class="panel" style="background: linear-gradient(180deg, #fff, #fff9f5);">
+        ${aiAvailable ? `
         <h3>AI Suggestions</h3>
         <p class="muted">Add an inspiration and Gemini will suggest itinerary events for your trip.</p>
         <div id="aiResultsArea" style="margin:20px 0">
           <div id="aiResults" style="display:flex;flex-direction:column;gap:10px"></div>
         </div>
         <button id="generate" class="btn primary wide" ${insps.length === 0 ? 'disabled' : ''}>Regenerate Full Itinerary</button>
+        ` : `
+        <h3>Manual Mode</h3>
+        <p class="muted">AI is unavailable (no API key configured). Inspirations are saved and you can manually create itinerary events in the Itinerary tab.</p>
+        <div id="aiResults" style="display:flex;flex-direction:column;gap:10px;margin:20px 0"></div>
+        <button id="generate" class="btn primary wide" ${insps.length === 0 ? 'disabled' : ''}>Generate Basic Itinerary</button>
+        `}
       </div>
+      ` : ''}
     </div>`;
 
     if (lastAiResults && lastAiResults.length > 0) {
@@ -959,6 +1074,11 @@ function renderItinerary(c) {
         const m = dur % 60;
         return h + 'h' + (m ? ' ' + m + 'm' : '');
     }
+    function costBadge(cost) {
+        if (cost === 0) return '<span class="cost-badge free">Free</span>';
+        if (cost != null) return `<span class="cost-badge">$${Number(cost).toFixed(0)}/pp</span>`;
+        return '<span class="cost-badge tba">TBA</span>';
+    }
     function timePicker(pfx, val) {
         return `<input type="text" id="${pfx}TimeInput" class="time-flatpickr" placeholder="Select time" value="${val || ''}" style="width:120px; text-align:center; padding:10px; border-radius:10px; border:1.5px solid var(--border); font-size:13px; font-weight:600; margin:0">`;
     }
@@ -988,7 +1108,9 @@ function renderItinerary(c) {
                       const currentDayEndMins = d * 24 * 60;
                       return totalStartMins < currentDayEndMins && totalEndMins > currentDayStartMins;
                   });
-                  const label = dayStops.length ? `Day ${d} · ${dayStops.length} activities` : `Day ${d} · No activities`;
+                  const dayCity = getCityForDay(d);
+                  const cityTag = dayCity !== tripDetail.trip.city ? ` · ${dayCity}` : '';
+                  const label = dayStops.length ? `Day ${d}${cityTag} · ${dayStops.length} activities` : `Day ${d}${cityTag} · No activities`;
                   return `<button class="${d === currentDay ? 'active' : ''}" data-day="${d}">${label}</button>`;
               }).join('')}
               <button class="${currentDay === 0 ? 'active' : ''}" data-day="0">Backlog</button>
@@ -1017,7 +1139,7 @@ function renderItinerary(c) {
       <div class="panel">
         ${daySelectorHtml}
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
-          <h3 style="margin:0">Day ${currentDay} in ${tripDetail.trip.city}</h3>
+          <h3 style="margin:0">Day ${currentDay} in ${getCityForDay(currentDay)}</h3>
           <button class="btn export-cal-btn" data-day="${currentDay}" style="font-size:12px;padding:8px 14px">Export day</button>
         </div>
         <p class="muted" style="margin-bottom:16px;font-size:13px">Vote to confirm activities. Owner decides the final plan.</p>
@@ -1034,6 +1156,7 @@ function renderItinerary(c) {
                     ${catBadge(x.category)}
                     ${statusHtml(x.status)}
                     ${x.duration ? `<span class="duration-badge">${fmtDuration(x.duration)}</span>` : ''}
+                    ${costBadge(x.estimatedCostPerPerson)}
                   </div>
                   <b style="font-size:15px;display:block;margin-bottom:2px">${x.name}</b>
                   ${x.aiReason || x.note ? `<div class="muted" style="font-size:12px">${x.aiReason || x.note}</div>` : ''}
@@ -1101,6 +1224,10 @@ function renderItinerary(c) {
                   <option value="0" ${sel.dayNumber === 0 ? 'selected' : ''}>Backlog</option>
                 </select>
               </div>
+              <div>
+                <label class="muted" style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">Cost/person</label>
+                <input id="editCost" type="number" min="0" step="1" value="${sel.estimatedCostPerPerson != null ? sel.estimatedCostPerPerson : ''}" placeholder="Optional" style="margin:0;font-size:13px;width:120px" ${isViewer() ? 'disabled' : ''}>
+              </div>
             </div>
             ${!isViewer() ? `
             <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">
@@ -1136,8 +1263,16 @@ function renderItinerary(c) {
                 </select>
               </div>
             </div>
-            <label class="muted" style="font-size:12px;font-weight:600;display:block;margin:12px 0 4px">Duration (minutes)</label>
-            <input id="propDuration" type="number" min="5" step="5" placeholder="e.g. 60" style="margin:0;font-size:13px">
+            <div style="display:flex;gap:12px;margin-top:12px">
+              <div style="flex:1">
+                <label class="muted" style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">Duration (minutes)</label>
+                <input id="propDuration" type="number" min="5" step="5" placeholder="e.g. 60" style="margin:0;font-size:13px">
+              </div>
+              <div>
+                <label class="muted" style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">Cost/person</label>
+                <input id="propCost" type="number" min="0" step="1" placeholder="Optional" style="margin:0;font-size:13px;width:120px">
+              </div>
+            </div>
             <button id="proposeBtn" class="btn primary wide" style="font-size:13px;margin-top:12px">Propose activity</button>
           </div>
         </div>` : ''}
@@ -1192,13 +1327,15 @@ function renderItinerary(c) {
     if (sel && $('saveEdit')) {
         $('saveEdit').onclick = async () => {
             try {
+                const editCostVal = $('editCost').value;
                 await api('/api/trips/itinerary/' + sel.id, { method: 'PUT', body: JSON.stringify({
                     time: readTime('et'),
                     name: $('editName').value,
                     note: $('editNote').value,
                     category: $('editCat').value,
                     dayNumber: parseInt($('editDay').value),
-                    duration: $('editDuration').value ? parseInt($('editDuration').value) : null
+                    duration: $('editDuration').value ? parseInt($('editDuration').value) : null,
+                    estimatedCostPerPerson: editCostVal ? parseFloat(editCostVal) : null
                 }) });
                 await refreshTrip(); renderItinerary(c); say('Stop updated');
             } catch (e) { say(e.message); }
@@ -1234,6 +1371,7 @@ function renderItinerary(c) {
         const name = $('propName').value;
         if (!name) return say('Enter an activity name');
         const dur = $('propDuration').value;
+        const propCostVal = $('propCost').value;
         try {
             await api('/api/trips/' + tripDetail.trip.id + '/itinerary/propose', { method: 'POST', body: JSON.stringify({
                 dayNumber: String(currentDay),
@@ -1241,7 +1379,8 @@ function renderItinerary(c) {
                 name,
                 note: $('propNote').value,
                 category: $('propCat').value,
-                duration: dur ? parseInt(dur) : null
+                duration: dur ? parseInt(dur) : null,
+                estimatedCostPerPerson: propCostVal ? propCostVal : null
             }) });
             await refreshTrip(); renderItinerary(c); say('Activity proposed');
         } catch (e) { say(e.message); }
@@ -1377,7 +1516,7 @@ function escapeHtml(str) {
 // --- Friends ---
 function renderFriends(c) {
     const members = tripDetail.members || [];
-    const invitations = tripDetail.invitations || [];
+    const invitations = (tripDetail.invitations || []).filter(i => i.status === 'PENDING');
     const owner = isOwner();
     const myMember = members.find(m => m.userId === currentUser.id);
 
@@ -1441,8 +1580,13 @@ function renderFriends(c) {
         const email = $('inviteEmail').value.trim();
         if (!email) return say('Enter an email first');
         try {
-            await api('/api/trips/' + tripDetail.trip.id + '/invite', { method: 'POST', body: JSON.stringify({ email }) });
-            await refreshTrip(); renderFriends(c); say('Invitation sent');
+            const result = await api('/api/trips/' + tripDetail.trip.id + '/invite', { method: 'POST', body: JSON.stringify({ email }) });
+            await refreshTrip(); renderFriends(c);
+            if (result.warning) {
+                say(result.warning);
+            } else {
+                say('Invitation sent');
+            }
         } catch (e) { say(e.message); }
     };
     // Role pill dropdowns
@@ -1671,13 +1815,31 @@ async function renderBudget(c) {
         } catch (e) { say(e.message); }
     };
 
+    function initSettleDd(trigId, listId, hiddenId, members, defaultId) {
+        const trig = $(trigId), list = $(listId), hidden = $(hiddenId);
+        const def = members.find(m => m.userId === defaultId) || members[0];
+        if (def) { trig.textContent = def.name; hidden.value = def.userId; }
+        list.innerHTML = members.map(m => `<button type="button" data-uid="${m.userId}" class="${m.userId === (def ? def.userId : '') ? 'active' : ''}">${m.name}</button>`).join('');
+        trig.onclick = (e) => { e.stopPropagation(); list.classList.toggle('hidden'); };
+        list.querySelectorAll('button').forEach(b => b.onclick = (e) => {
+            e.stopPropagation();
+            trig.textContent = b.textContent; hidden.value = b.dataset.uid;
+            list.querySelectorAll('button').forEach(x => x.classList.remove('active'));
+            b.classList.add('active');
+            list.classList.add('hidden');
+        });
+    }
     if ($('openSettleModal')) $('openSettleModal').onclick = () => {
-        const opts = members.map(m => `<option value="${m.userId}" ${m.userId === currentUser.id ? 'selected' : ''}>${m.name}</option>`).join('');
-        $('settlePayer').innerHTML = opts;
-        $('settleRecipient').innerHTML = opts;
+        initSettleDd('settlePayerTrigger', 'settlePayerList', 'settlePayer', members, currentUser.id);
+        initSettleDd('settleRecipientTrigger', 'settleRecipientList', 'settleRecipient', members, null);
         $('settleAmount').value = '';
         $('settleModal').classList.remove('hidden');
     };
+    document.addEventListener('click', (e) => {
+        if (!e.target.closest('.settle-dd')) {
+            document.querySelectorAll('.settle-dd-list').forEach(l => l.classList.add('hidden'));
+        }
+    });
 
     if ($('settleSubmitBtn')) $('settleSubmitBtn').onclick = async () => {
         const payer = $('settlePayer').value;
@@ -1730,23 +1892,31 @@ function formatDateRange(start, end) {
     return (s || e).toLocaleDateString('en-US', opts);
 }
 
+if ($('addCreateLeg')) $('addCreateLeg').onclick = () => addLegRow('createLegs');
+
 if ($('create')) {
     $('create').onclick = async () => {
         const dest = $('dest').value;
-        if (!dest) return say('Destination is required');
+        if (!dest) return say('Primary city is required');
         const dates = formatDateRange($('startDate').value, $('endDate').value);
         const budgetVal = $('budget').value;
         const budgetStr = budgetVal ? `${$('currency').value}${Number(budgetVal).toLocaleString()} pp` : 'Budget TBD';
+        const legs = getLegs('createLegs');
+        const country = $('country').value.trim() || null;
         const btn = $('create');
         btn.classList.add('loading'); btn.disabled = true;
         try {
-            await api('/api/trips', { method: 'POST', body: JSON.stringify({ destination: dest, dates, budget: budgetStr, people: Number($('people').value) || 1, startDate: $('startDate').value, endDate: $('endDate').value }) });
+            const body = { destination: dest, dates, budget: budgetStr, people: Number($('people').value) || 1, startDate: $('startDate').value, endDate: $('endDate').value };
+            if (country) body.country = country;
+            if (legs.length > 0) body.legs = legs;
+            await api('/api/trips', { method: 'POST', body: JSON.stringify(body) });
             $('modal').classList.add('hidden');
             await renderDashboard();
             say((dest.split(',')[0] || 'Trip') + ' created');
-            $('dest').value = ''; $('startDate').value = ''; $('endDate').value = ''; $('budget').value = ''; $('people').value = '4';
+            $('dest').value = ''; $('country').value = ''; $('startDate').value = ''; $('endDate').value = ''; $('budget').value = ''; $('people').value = '4';
             $('currency').value = 'A$';
             $('currencyTrigger').textContent = 'A$ AUD';
+            $('createLegs').innerHTML = '';
         } catch (e) { say(e.message); }
         btn.classList.remove('loading'); btn.disabled = false;
     };
@@ -1788,11 +1958,14 @@ function renderImagePicker(containerId, currentUrl) {
     });
 }
 
+if ($('addEditLeg')) $('addEditLeg').onclick = () => addLegRow('editLegs');
+
 if ($('editTripBtn')) {
     $('editTripBtn').onclick = () => {
         if (!tripDetail) return;
         const t = tripDetail.trip;
         $('editDest').value = t.city || '';
+        $('editCountry').value = t.country || '';
 
         const startVal = t.rawStartDate || '';
         const endVal = t.rawEndDate || '';
@@ -1809,6 +1982,9 @@ if ($('editTripBtn')) {
         } else {
             endEl.value = endVal;
         }
+
+        $('editLegs').innerHTML = '';
+        (tripDetail.legs || []).forEach(leg => addLegRow('editLegs', leg.city, leg.startDay, leg.endDay));
 
         const parsed = parseBudget(t.budget);
         setCurrencySelect('editCurrencyTrigger', 'editCurrencyDropdown', 'editCurrency', parsed.currency);
@@ -1867,6 +2043,8 @@ if ($('editTripSave')) {
         if (endVal) body.endDate = endVal;
         if (budgetStr) body.budget = budgetStr;
         if (selectedTripImage) body.imageUrl = selectedTripImage;
+        body.country = $('editCountry').value.trim() || null;
+        body.legs = getLegs('editLegs');
         const btn = $('editTripSave');
         btn.classList.add('loading'); btn.disabled = true;
         try {

@@ -1003,6 +1003,54 @@ textarea:focus { border-color: var(--primary); background: #fff; }
 .role-pill-list button:hover { background: var(--bg); }
 .role-pill-list button.active { color: var(--primary); font-weight: 700; }
 
+/* Cost badge */
+.cost-badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 6px;
+  background: #e3f2fd; color: #1565c0;
+}
+.cost-badge.free { background: #e8f5e9; color: #2e7d32; }
+.cost-badge.tba { background: var(--bg-hover); color: var(--text-muted); font-style: italic; font-weight: 600; }
+
+/* Settle dropdown */
+.settle-dd { position: relative; margin-bottom: 12px; }
+.settle-dd-trigger {
+  width: 100%; padding: 12px 14px; border: 1.5px solid var(--border); border-radius: 10px;
+  background: #fff; font-size: 14px; font-weight: 600; font-family: inherit;
+  text-align: left; cursor: pointer; display: flex; align-items: center;
+  justify-content: space-between; transition: border-color 0.2s, box-shadow 0.2s;
+}
+.settle-dd-trigger::after { content: "\25BE"; font-size: 11px; color: var(--text-muted); margin-left: 8px; }
+.settle-dd-trigger:hover { border-color: #ccc; }
+.settle-dd-trigger:focus { border-color: var(--primary); box-shadow: 0 0 0 4px rgba(255, 110, 74, 0.1); outline: none; }
+.settle-dd-list {
+  position: absolute; top: calc(100% + 4px); left: 0; right: 0;
+  background: #fff; border: 1px solid var(--border); border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.12); z-index: 300; padding: 4px;
+  animation: dropIn 0.15s ease-out; max-height: 200px; overflow-y: auto;
+}
+.settle-dd-list button {
+  display: block; width: 100%; padding: 10px 14px; border: none; background: transparent;
+  font-size: 14px; font-family: inherit; cursor: pointer; text-align: left; border-radius: 8px;
+}
+.settle-dd-list button:hover { background: var(--bg); }
+.settle-dd-list button.active { color: var(--primary); font-weight: 700; }
+
+/* Leg rows (multi-city trips) */
+.legs-container { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+.leg-row {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 10px; background: var(--bg); border: 1.5px solid var(--border);
+  border-radius: 10px;
+}
+.leg-row input { border: 1.5px solid var(--border); border-radius: 8px; padding: 8px; }
+
+/* Location warning on AI results */
+.location-warning {
+  margin-top: 8px; padding: 8px 12px; border-radius: 8px;
+  background: #fffbeb; border: 1px solid #fbbf24;
+}
+
 /* Status tag */
 .status-tag {
   font-size: 11px;

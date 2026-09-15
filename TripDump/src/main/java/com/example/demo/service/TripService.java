@@ -40,6 +40,7 @@ public class TripService {
     private final ExpenseRepository expenseRepository;
     private final ExpenseShareRepository expenseShareRepository;
     private final com.example.demo.repository.ChatMessageRepository chatMessageRepository;
+    private final com.example.demo.repository.TripLegRepository tripLegRepository;
     private final GeminiService geminiService;
     private final ObjectMapper objectMapper;
 
@@ -54,6 +55,7 @@ public class TripService {
 
         Trip trip = Trip.builder()
                 .city(city)
+                .country(request.getCountry())
                 .title(city + ", your way.")
                 .dates(request.getDates() != null ? request.getDates() : "Dates TBD")
                 .rawStartDate(request.getStartDate())
@@ -64,6 +66,16 @@ public class TripService {
                 .imageUrl(TRIP_IMAGES[Math.abs(raw.hashCode()) % TRIP_IMAGES.length])
                 .build();
         trip = tripRepository.save(trip);
+
+        if (request.getLegs() != null && !request.getLegs().isEmpty()) {
+            for (int i = 0; i < request.getLegs().size(); i++) {
+                var leg = request.getLegs().get(i);
+                tripLegRepository.save(TripLeg.builder()
+                        .trip(trip).city(leg.getCity())
+                        .startDay(leg.getStartDay()).endDay(leg.getEndDay())
+                        .orderIndex(i).build());
+            }
+        }
 
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
@@ -94,6 +106,7 @@ public class TripService {
         List<ItineraryStop> itinerary = itineraryStopRepository.findByTripIdOrderByDayNumberAscOrderIndexAsc(tripId);
         List<BudgetItem> budgetItems = budgetItemRepository.findByTripId(tripId);
         List<Invitation> invitations = invitationRepository.findByTripId(tripId);
+        List<TripLeg> legs = tripLegRepository.findByTripIdOrderByOrderIndexAsc(tripId);
 
         List<TripDetailResponse.MemberInfo> memberInfos = members.stream()
                 .map(m -> TripDetailResponse.MemberInfo.builder()
@@ -112,6 +125,7 @@ public class TripService {
                 .itinerary(itinerary)
                 .budgetItems(budgetItems)
                 .invitations(invitations)
+                .legs(legs)
                 .build();
     }
 
@@ -153,7 +167,7 @@ public class TripService {
     }
 
     @Transactional
-    public Trip editTrip(Long tripId, String city, String title, String dates, String budget, String status, String imageUrl, String startDate, String endDate) {
+    public Trip editTrip(Long tripId, String city, String title, String dates, String budget, String status, String imageUrl, String startDate, String endDate, String country, List<com.example.demo.dto.CreateTripRequest.LegInput> legs) {
         Trip trip = tripRepository.findById(tripId)
                 .orElseThrow(() -> new IllegalArgumentException("Trip not found"));
         if (city != null && !city.isBlank()) trip.setCity(city);
@@ -164,7 +178,19 @@ public class TripService {
         if (imageUrl != null && !imageUrl.isBlank()) trip.setImageUrl(imageUrl);
         if (startDate != null) trip.setRawStartDate(startDate);
         if (endDate != null) trip.setRawEndDate(endDate);
+        if (country != null) trip.setCountry(country);
         trip = tripRepository.save(trip);
+
+        if (legs != null) {
+            tripLegRepository.deleteByTripId(tripId);
+            for (int i = 0; i < legs.size(); i++) {
+                var leg = legs.get(i);
+                tripLegRepository.save(TripLeg.builder()
+                        .trip(trip).city(leg.getCity())
+                        .startDay(leg.getStartDay()).endDay(leg.getEndDay())
+                        .orderIndex(i).build());
+            }
+        }
 
         if (trip.getRawStartDate() != null && trip.getRawEndDate() != null) {
             try {
@@ -198,7 +224,7 @@ public class TripService {
     }
 
     @Transactional
-    public ItineraryStop proposeActivity(Long tripId, Long userId, int dayNumber, String time, String name, String note, String category, Integer duration) {
+    public ItineraryStop proposeActivity(Long tripId, Long userId, int dayNumber, String time, String name, String note, String category, Integer duration, Double estimatedCostPerPerson) {
         Trip trip = tripRepository.findById(tripId)
                 .orElseThrow(() -> new IllegalArgumentException("Trip not found"));
         User user = userRepository.findById(userId)
@@ -218,6 +244,7 @@ public class TripService {
                 .category(category != null ? category : "ACTIVITY")
                 .source("MANUAL").status("PROPOSED")
                 .duration(duration).endTime(endTime)
+                .estimatedCostPerPerson(estimatedCostPerPerson)
                 .createdBy(user)
                 .build();
         return itineraryStopRepository.save(stop);
@@ -227,8 +254,51 @@ public class TripService {
     public ItineraryStop setItemStatus(Long stopId, String status) {
         ItineraryStop stop = itineraryStopRepository.findById(stopId)
                 .orElseThrow(() -> new IllegalArgumentException("Item not found"));
+
+        if ("CONFIRMED".equals(status) && stop.getTime() != null && stop.getDayNumber() > 0) {
+            String conflict = findTimeConflict(stop);
+            if (conflict != null) {
+                throw new IllegalArgumentException(conflict);
+            }
+        }
+
         stop.setStatus(status);
         return itineraryStopRepository.save(stop);
+    }
+
+    private String findTimeConflict(ItineraryStop stop) {
+        List<ItineraryStop> dayStops = itineraryStopRepository.findByTripIdAndDayNumberOrderByOrderIndex(
+                stop.getTrip().getId(), stop.getDayNumber());
+
+        LocalTime newStart;
+        try {
+            newStart = LocalTime.parse(stop.getTime(), DateTimeFormatter.ofPattern("HH:mm"));
+        } catch (Exception e) {
+            return null;
+        }
+        int newDuration = stop.getDuration() != null ? stop.getDuration() : 60;
+        LocalTime newEnd = newStart.plusMinutes(newDuration);
+
+        for (ItineraryStop existing : dayStops) {
+            if (existing.getId().equals(stop.getId())) continue;
+            if (!"CONFIRMED".equals(existing.getStatus())) continue;
+            if (existing.getTime() == null) continue;
+
+            LocalTime existStart;
+            try {
+                existStart = LocalTime.parse(existing.getTime(), DateTimeFormatter.ofPattern("HH:mm"));
+            } catch (Exception e) {
+                continue;
+            }
+            int existDuration = existing.getDuration() != null ? existing.getDuration() : 60;
+            LocalTime existEnd = existStart.plusMinutes(existDuration);
+
+            if (newStart.isBefore(existEnd) && existStart.isBefore(newEnd)) {
+                return "Time conflict with \"" + existing.getName() + "\" (" + existing.getTime()
+                        + " - " + existEnd.format(DateTimeFormatter.ofPattern("HH:mm")) + ")";
+            }
+        }
+        return null;
     }
 
     @Transactional
@@ -259,7 +329,9 @@ public class TripService {
 
         if (geminiService.isAvailable()) {
             try {
-                String json = geminiService.processInspiration(type, content, metadata, trip.getCity(), trip.getDates());
+                String currency = extractCurrency(trip.getBudget());
+                String locationContext = buildLocationContext(tripId, trip.getCity());
+                String json = geminiService.processInspiration(type, content, metadata, trip.getCity(), trip.getDates(), currency, locationContext);
                 if (json != null) {
                     String cleaned = json.replaceAll("^```json\\s*", "").replaceAll("```\\s*$", "").strip();
                     List<Map<String, Object>> items = objectMapper.readValue(cleaned, new tools.jackson.core.type.TypeReference<>() {});
@@ -269,6 +341,11 @@ public class TripService {
                         String category = (String) item.getOrDefault("category", "ACTIVITY");
                         String confidence = (String) item.getOrDefault("confidence", "MEDIUM");
                         Integer duration = item.get("duration") instanceof Number n ? n.intValue() : null;
+                        Double costPerPerson = item.get("estimatedCostPerPerson") instanceof Number n2 ? n2.doubleValue() : null;
+                        String locationWarning = (String) item.get("locationWarning");
+                        String travelOptions = (String) item.get("travelOptions");
+                        String suggestedCity = (String) item.get("suggestedCity");
+                        int suggestedDay = item.get("suggestedDay") instanceof Number nd ? nd.intValue() : 1;
 
                         if ("LOW".equals(confidence)) {
                             category = "MISC";
@@ -280,19 +357,23 @@ public class TripService {
                             endTime = start.plusMinutes(duration).format(DateTimeFormatter.ofPattern("HH:mm"));
                         }
 
-                        List<ItineraryStop> existing = itineraryStopRepository.findByTripIdAndDayNumberOrderByOrderIndex(tripId, 1);
+                        List<ItineraryStop> existing = itineraryStopRepository.findByTripIdAndDayNumberOrderByOrderIndex(tripId, suggestedDay);
                         int nextOrder = existing.isEmpty() ? 0 : existing.get(existing.size() - 1).getOrderIndex() + 1;
 
                         String note = (String) item.getOrDefault("note", "");
+                        note = stripEmojis(note);
                         if ("LOW".equals(confidence)) {
                             note = "[Needs review] " + note;
                         }
 
+                        String stopName = stripEmojis(truncate((String) item.getOrDefault("name", "Activity"), 80));
+
                         ItineraryStop stop = ItineraryStop.builder()
-                                .trip(trip).dayNumber(1).orderIndex(nextOrder)
-                                .time(time).name(truncate((String) item.getOrDefault("name", "Activity"), 80))
+                                .trip(trip).dayNumber(suggestedDay).orderIndex(nextOrder)
+                                .time(time).name(stopName)
                                 .note(note).source("AI").category(category)
                                 .status("PROPOSED").duration(duration).endTime(endTime)
+                                .estimatedCostPerPerson(costPerPerson)
                                 .createdBy(user).inspiration(insp)
                                 .build();
                         ItineraryStop saved = itineraryStopRepository.save(stop);
@@ -305,6 +386,12 @@ public class TripService {
                         stopInfo.put("duration", saved.getDuration());
                         stopInfo.put("confidence", confidence);
                         stopInfo.put("note", saved.getNote());
+                        stopInfo.put("dayNumber", suggestedDay);
+                        if (costPerPerson != null) stopInfo.put("estimatedCostPerPerson", costPerPerson);
+                        stopInfo.put("currency", currency);
+                        if (locationWarning != null) stopInfo.put("locationWarning", locationWarning);
+                        if (travelOptions != null) stopInfo.put("travelOptions", travelOptions);
+                        if (suggestedCity != null) stopInfo.put("suggestedCity", suggestedCity);
                         generatedStops.add(stopInfo);
                     }
 
@@ -354,8 +441,86 @@ public class TripService {
         Trip trip = tripRepository.findById(tripId)
                 .orElseThrow(() -> new IllegalArgumentException("Trip not found"));
 
-        // Instead of deleting, push all existing items to the backlog so they aren't lost
         List<ItineraryStop> existingStops = itineraryStopRepository.findByTripIdOrderByDayNumberAscOrderIndexAsc(tripId);
+
+        // Separate AI-generated stops on real days from everything else
+        List<ItineraryStop> aiStopsOnDays = existingStops.stream()
+                .filter(s -> "AI".equals(s.getSource()) && s.getDayNumber() > 0)
+                .toList();
+        List<ItineraryStop> otherStops = existingStops.stream()
+                .filter(s -> !("AI".equals(s.getSource()) && s.getDayNumber() > 0))
+                .toList();
+
+        // If there are already AI-processed stops on days, keep them and use Gemini to fill gaps
+        if (!aiStopsOnDays.isEmpty()) {
+            // Move only non-AI (manual) day-assigned stops to backlog
+            for (ItineraryStop s : otherStops) {
+                if (s.getDayNumber() > 0) {
+                    s.setDayNumber(0);
+                    itineraryStopRepository.save(s);
+                }
+            }
+
+            if (geminiService.isAvailable()) {
+                try {
+                    StringBuilder existingContext = new StringBuilder("These activities are already planned:\n");
+                    for (ItineraryStop s : aiStopsOnDays) {
+                        existingContext.append("- Day ").append(s.getDayNumber()).append(" ")
+                                .append(s.getTime() != null ? s.getTime() : "").append(": ")
+                                .append(s.getName())
+                                .append(" [").append(s.getCategory()).append("]")
+                                .append(s.getDuration() != null ? " (" + s.getDuration() + "min)" : "")
+                                .append("\n");
+                    }
+                    String locationContext = buildLocationContext(tripId, trip.getCity());
+                    String currency = extractCurrency(trip.getBudget());
+
+                    List<Inspiration> inspirations = inspirationRepository.findByTripIdOrderByCreatedAtDesc(tripId);
+                    List<String> inspirationTexts = inspirations.stream().map(Inspiration::getContent).toList();
+
+                    String json = geminiService.generateItineraryAroundExisting(
+                            trip.getCity(), trip.getDates(), trip.getBudget(),
+                            trip.getGroupSize(), inspirationTexts,
+                            existingContext.toString(), locationContext, currency);
+                    if (json != null) {
+                        String cleaned = json.replaceAll("^```json\\s*", "").replaceAll("```\\s*$", "").strip();
+                        List<Map<String, Object>> items = objectMapper.readValue(cleaned, new TypeReference<>() {});
+                        User creator = inspirations.isEmpty() ? null : inspirations.get(0).getAddedBy();
+                        for (int i = 0; i < items.size(); i++) {
+                            Map<String, Object> item = items.get(i);
+                            int day = item.get("dayNumber") instanceof Number n ? n.intValue() : 1;
+                            Integer duration = item.get("duration") instanceof Number nd ? nd.intValue() : null;
+                            Double cost = item.get("estimatedCostPerPerson") instanceof Number nc ? nc.doubleValue() : null;
+                            String time = (String) item.getOrDefault("time", "09:00");
+                            String endTime = null;
+                            if (time != null && duration != null) {
+                                LocalTime start = LocalTime.parse(time, DateTimeFormatter.ofPattern("HH:mm"));
+                                endTime = start.plusMinutes(duration).format(DateTimeFormatter.ofPattern("HH:mm"));
+                            }
+                            List<ItineraryStop> dayStops = itineraryStopRepository.findByTripIdAndDayNumberOrderByOrderIndex(tripId, day);
+                            int nextOrder = dayStops.isEmpty() ? 0 : dayStops.get(dayStops.size() - 1).getOrderIndex() + 1;
+
+                            ItineraryStop stop = ItineraryStop.builder()
+                                    .trip(trip).dayNumber(day).orderIndex(nextOrder)
+                                    .time(time)
+                                    .name(stripEmojis(truncate((String) item.getOrDefault("name", "Activity"), 80)))
+                                    .note(stripEmojis((String) item.getOrDefault("note", "")))
+                                    .source("AI").category((String) item.getOrDefault("category", "ACTIVITY"))
+                                    .status("PROPOSED").duration(duration).endTime(endTime)
+                                    .estimatedCostPerPerson(cost)
+                                    .createdBy(creator)
+                                    .build();
+                            itineraryStopRepository.save(stop);
+                        }
+                    }
+                } catch (Exception e) {
+                    System.err.println("Gemini gap-fill failed: " + e.getMessage());
+                }
+            }
+            return itineraryStopRepository.findByTripIdOrderByDayNumberAscOrderIndexAsc(tripId);
+        }
+
+        // No existing AI stops — move everything to backlog and generate fresh
         for (ItineraryStop s : existingStops) {
             if (s.getDayNumber() > 0) {
                 s.setDayNumber(0);
@@ -368,9 +533,11 @@ public class TripService {
 
         if (geminiService.isAvailable()) {
             try {
+                String locationContext = buildLocationContext(tripId, trip.getCity());
+                String currency = extractCurrency(trip.getBudget());
                 String json = geminiService.generateItinerary(
                         trip.getCity(), trip.getDates(), trip.getBudget(),
-                        trip.getGroupSize(), inspirationTexts);
+                        trip.getGroupSize(), inspirationTexts, locationContext, currency);
                 if (json != null) {
                     String cleaned = json.replaceAll("^```json\\s*", "").replaceAll("```\\s*$", "").strip();
                     List<Map<String, Object>> items = objectMapper.readValue(
@@ -379,16 +546,23 @@ public class TripService {
                     for (int i = 0; i < items.size(); i++) {
                         Map<String, Object> item = items.get(i);
                         int day = item.get("dayNumber") instanceof Number n ? n.intValue() : 1;
+                        Integer duration = item.get("duration") instanceof Number nd ? nd.intValue() : null;
+                        Double cost = item.get("estimatedCostPerPerson") instanceof Number nc ? nc.doubleValue() : null;
+                        String time = (String) item.getOrDefault("time", "09:00");
+                        String endTime = null;
+                        if (time != null && duration != null) {
+                            LocalTime start = LocalTime.parse(time, DateTimeFormatter.ofPattern("HH:mm"));
+                            endTime = start.plusMinutes(duration).format(DateTimeFormatter.ofPattern("HH:mm"));
+                        }
+
                         ItineraryStop stop = ItineraryStop.builder()
-                                .trip(trip)
-                                .dayNumber(day)
-                                .orderIndex(i)
-                                .time((String) item.getOrDefault("time", "09:00"))
-                                .name(truncate((String) item.getOrDefault("name", "Activity"), 80))
-                                .note((String) item.getOrDefault("note", ""))
-                                .source("AI")
-                                .category((String) item.getOrDefault("category", "ACTIVITY"))
-                                .status("PROPOSED")
+                                .trip(trip).dayNumber(day).orderIndex(i)
+                                .time(time)
+                                .name(stripEmojis(truncate((String) item.getOrDefault("name", "Activity"), 80)))
+                                .note(stripEmojis((String) item.getOrDefault("note", "")))
+                                .source("AI").category((String) item.getOrDefault("category", "ACTIVITY"))
+                                .status("PROPOSED").duration(duration).endTime(endTime)
+                                .estimatedCostPerPerson(cost)
                                 .createdBy(creator)
                                 .build();
                         itineraryStopRepository.save(stop);
@@ -406,7 +580,7 @@ public class TripService {
 
         String[] defaultTimes = {"09:00", "10:30", "12:00", "14:00", "15:30", "17:00", "19:00", "20:30"};
         int itemsPerDay = Math.min(Math.max(inspirations.size(), 1), 4);
-        int dayNumber = 1;
+        int dayNum = 1;
         int orderInDay = 0;
 
         for (int i = 0; i < inspirations.size(); i++) {
@@ -424,7 +598,7 @@ public class TripService {
 
             ItineraryStop stop = ItineraryStop.builder()
                     .trip(trip)
-                    .dayNumber(dayNumber)
+                    .dayNumber(dayNum)
                     .orderIndex(orderInDay)
                     .time(time)
                     .name(truncate(displayName, 80))
@@ -439,7 +613,7 @@ public class TripService {
             orderInDay++;
             if (orderInDay >= itemsPerDay) {
                 orderInDay = 0;
-                dayNumber++;
+                dayNum++;
             }
         }
 
@@ -448,6 +622,45 @@ public class TripService {
 
     private String truncate(String s, int max) {
         return s != null && s.length() > max ? s.substring(0, max) : s;
+    }
+
+    private String getCityForDay(Long tripId, int dayNumber, String fallbackCity) {
+        List<TripLeg> legs = tripLegRepository.findByTripIdOrderByOrderIndexAsc(tripId);
+        if (legs.isEmpty()) return fallbackCity;
+        for (TripLeg leg : legs) {
+            if (dayNumber >= leg.getStartDay() && dayNumber <= leg.getEndDay()) {
+                return leg.getCity();
+            }
+        }
+        return fallbackCity;
+    }
+
+    private String buildLocationContext(Long tripId, String fallbackCity) {
+        List<TripLeg> legs = tripLegRepository.findByTripIdOrderByOrderIndexAsc(tripId);
+        if (legs.isEmpty()) return "The trip is based in " + fallbackCity + ".";
+        StringBuilder sb = new StringBuilder("This is a multi-city trip:\n");
+        for (TripLeg leg : legs) {
+            sb.append("- Days ").append(leg.getStartDay()).append("-").append(leg.getEndDay())
+              .append(": ").append(leg.getCity()).append("\n");
+        }
+        return sb.toString();
+    }
+
+    private String extractCurrency(String budget) {
+        if (budget == null) return "USD";
+        budget = budget.trim();
+        if (budget.startsWith("A$")) return "AUD";
+        if (budget.startsWith("$")) return "USD";
+        if (budget.startsWith("€")) return "EUR";
+        if (budget.startsWith("£")) return "GBP";
+        if (budget.startsWith("¥")) return "JPY";
+        return "USD";
+    }
+
+    private String stripEmojis(String text) {
+        if (text == null) return null;
+        return text.replaceAll("[^\\p{L}\\p{N}\\p{P}\\p{Z}\\p{S}&&[^\\p{So}]]", "")
+                   .replaceAll("\\s{2,}", " ").trim();
     }
 
     private String guessCategory(String content) {
@@ -463,7 +676,7 @@ public class TripService {
         return "ACTIVITY";
     }
 
-    public ItineraryStop updateStop(Long stopId, String time, String name, String note, String category, Integer dayNumber, Integer duration) {
+    public ItineraryStop updateStop(Long stopId, String time, String name, String note, String category, Integer dayNumber, Integer duration, Double estimatedCostPerPerson) {
         ItineraryStop stop = itineraryStopRepository.findById(stopId)
                 .orElseThrow(() -> new IllegalArgumentException("Stop not found"));
         if (time != null) stop.setTime(time);
@@ -472,6 +685,7 @@ public class TripService {
         if (category != null) stop.setCategory(category);
         if (dayNumber != null) stop.setDayNumber(dayNumber);
         if (duration != null) stop.setDuration(duration);
+        if (estimatedCostPerPerson != null) stop.setEstimatedCostPerPerson(estimatedCostPerPerson);
 
         String effectiveTime = time != null ? time : stop.getTime();
         Integer effectiveDuration = duration != null ? duration : stop.getDuration();
@@ -508,11 +722,12 @@ public class TripService {
         stops.forEach(s -> voteRepository.deleteByItemId(s.getId()));
         itineraryStopRepository.deleteByTripId(tripId);
         inspirationRepository.deleteAll(inspirationRepository.findByTripIdOrderByCreatedAtDesc(tripId));
+        tripLegRepository.deleteByTripId(tripId);
         tripMemberRepository.deleteAll(tripMemberRepository.findByTripId(tripId));
         tripRepository.delete(trip);
     }
 
-    public Invitation inviteFriend(Long tripId, Long invitedById, String email) {
+    public Invitation inviteFriend(Long tripId, Long invitedById, String email, String role) {
         Trip trip = tripRepository.findById(tripId)
                 .orElseThrow(() -> new IllegalArgumentException("Trip not found"));
         User inviter = userRepository.findById(invitedById)
@@ -521,6 +736,7 @@ public class TripService {
         Invitation inv = Invitation.builder()
                 .trip(trip)
                 .email(email)
+                .role(role != null ? role : "EDITOR")
                 .invitedBy(inviter)
                 .build();
         return invitationRepository.save(inv);

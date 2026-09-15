@@ -28,6 +28,9 @@ public class Invitation {
     @Builder.Default
     private String status = "PENDING";
 
+    @Builder.Default
+    private String role = "EDITOR";
+
     @JsonIgnore
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "invited_by_id")

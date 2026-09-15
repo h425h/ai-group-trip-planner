@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>TripDump | Trip Planning Reimagined</title>
-  <link rel="stylesheet" href="style.css?v=14">
+  <link rel="stylesheet" href="style.css?v=18">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
@@ -171,8 +171,11 @@
       <h2 style="margin-bottom:10px">Create a trip</h2>
       <p class="muted" style="margin-bottom:30px">Set the foundation for your next adventure.</p>
 
-      <label class="muted">Destination</label>
-      <input id="dest" placeholder="e.g. Seoul, South Korea">
+      <label class="muted">Country</label>
+      <input id="country" placeholder="e.g. Australia, Japan">
+
+      <label class="muted">Primary city</label>
+      <input id="dest" placeholder="e.g. Sydney">
 
       <div class="form-row">
         <div class="form-field">
@@ -184,6 +187,10 @@
           <input id="endDate" type="date" placeholder="Select end date">
         </div>
       </div>
+
+      <label class="muted">City stops <span style="font-weight:400;font-size:11px;color:var(--text-muted)">(optional — for multi-city trips)</span></label>
+      <div id="createLegs" class="legs-container"></div>
+      <button type="button" id="addCreateLeg" class="btn" style="font-size:12px;padding:6px 14px;margin-bottom:16px">+ Add city stop</button>
 
       <label class="muted">Budget per person</label>
       <div class="budget-row">
@@ -217,7 +224,10 @@
       <h2 style="margin-bottom:10px">Edit trip</h2>
       <p class="muted" style="margin-bottom:30px">Update your trip details.</p>
 
-      <label class="muted">Destination</label>
+      <label class="muted">Country</label>
+      <input id="editCountry" placeholder="e.g. Australia, Japan">
+
+      <label class="muted">Primary city</label>
       <input id="editDest" placeholder="Destination">
 
       <div class="form-row">
@@ -230,6 +240,10 @@
           <input id="editEndDate" type="date" placeholder="Select end date">
         </div>
       </div>
+
+      <label class="muted">City stops <span style="font-weight:400;font-size:11px;color:var(--text-muted)">(optional — for multi-city trips)</span></label>
+      <div id="editLegs" class="legs-container"></div>
+      <button type="button" id="addEditLeg" class="btn" style="font-size:12px;padding:6px 14px;margin-bottom:16px">+ Add city stop</button>
 
       <label class="muted">Budget per person</label>
       <div class="budget-row">
@@ -290,11 +304,19 @@
       
       <div style="margin-top:20px">
         <label class="muted" style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">Who is paying?</label>
-        <select id="settlePayer" style="width:100%;padding:10px;border-radius:10px;border:1.5px solid var(--border);margin-bottom:12px;font-size:14px"></select>
-        
+        <div class="settle-dd" id="settlePayerWrap">
+          <button type="button" class="settle-dd-trigger" id="settlePayerTrigger">Select person</button>
+          <div class="settle-dd-list hidden" id="settlePayerList"></div>
+          <input type="hidden" id="settlePayer" value="">
+        </div>
+
         <label class="muted" style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">Who are they paying?</label>
-        <select id="settleRecipient" style="width:100%;padding:10px;border-radius:10px;border:1.5px solid var(--border);margin-bottom:12px;font-size:14px"></select>
-        
+        <div class="settle-dd" id="settleRecipientWrap">
+          <button type="button" class="settle-dd-trigger" id="settleRecipientTrigger">Select person</button>
+          <div class="settle-dd-list hidden" id="settleRecipientList"></div>
+          <input type="hidden" id="settleRecipient" value="">
+        </div>
+
         <label class="muted" style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">Amount</label>
         <div style="display:flex;align-items:center;margin-bottom:20px;border:1.5px solid var(--border);border-radius:10px;overflow:hidden">
           <span style="padding:10px 16px;background:var(--bg);color:var(--text-muted);font-weight:600;border-right:1.5px solid var(--border)">$</span>
@@ -309,6 +331,6 @@
   <div id="toast" class="toast hidden"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
-  <script src="app.js?v=14"></script>
+  <script src="app.js?v=18"></script>
 </body>
 </html>

@@ -10,4 +10,5 @@ public class UpdateStopRequest {
     private String category;
     private Integer dayNumber;
     private Integer duration;
+    private Double estimatedCostPerPerson;
 }
