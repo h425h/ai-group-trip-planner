@@ -42,4 +42,3 @@ server.log
 server.pid
 uploads/
 src/main/resources/application.properties
-../.claude/
