@@ -479,9 +479,15 @@ if ($('deleteAccount')) {
         showConfirm({
             icon: '',
             title: 'Delete your account?',
-            desc: 'This will permanently remove your account, trips, and all associated data. This action cannot be undone.',
-            btnText: 'Delete account',
+            desc: 'This will permanently remove your account, all your trips, memberships, and associated data. This action cannot be undone.',
+            extra: `<div style="text-align:left;margin-top:16px"><label class="muted" style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">Type <b>DELETE</b> to confirm</label><input id="confirmDeleteAccount" placeholder="DELETE" style="width:100%;font-size:14px"></div>`,
+            btnText: 'Delete account permanently',
             onConfirm: async () => {
+                const typed = document.getElementById('confirmDeleteAccount')?.value;
+                if (typed !== 'DELETE') {
+                    say('Please type DELETE to confirm');
+                    return;
+                }
                 try {
                     await api('/api/auth/account', { method: 'DELETE' });
                     currentUser = null; tripDetail = null;
