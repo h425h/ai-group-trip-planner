@@ -20,10 +20,6 @@ public class ExpenseService {
     private final TripMemberRepository tripMemberRepository;
     private final UserRepository userRepository;
 
-    public List<Expense> getExpenses(Long tripId) {
-        return expenseRepository.findByTripIdOrderByCreatedAtDesc(tripId);
-    }
-
     @Transactional
     public Expense addExpense(Long tripId, Long paidById, BigDecimal amount, String currency, String category, String description, List<Long> splitAmong) {
         Trip trip = tripRepository.findById(tripId)

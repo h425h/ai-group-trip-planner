@@ -4,11 +4,12 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>TripDump | Trip Planning Reimagined</title>
-  <link rel="stylesheet" href="style.css?v=18">
+  <link rel="stylesheet" href="style.css?v=20">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.min.css">
 </head>
 <body>
 
@@ -84,6 +85,7 @@
         <button id="back" style="margin-bottom:20px; font-weight:700">← All trips</button>
         <button class="active" data-tab="inspire">Inspirations</button>
         <button data-tab="itinerary">Itinerary</button>
+        <button data-tab="map">Map</button>
         <button data-tab="chat">Chat</button>
         <button data-tab="friends">Friends</button>
         <button data-tab="budget">Budget</button>
@@ -331,6 +333,7 @@
   <div id="toast" class="toast hidden"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
-  <script src="app.js?v=18"></script>
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.min.js"></script>
+  <script src="app.js?v=22"></script>
 </body>
 </html>

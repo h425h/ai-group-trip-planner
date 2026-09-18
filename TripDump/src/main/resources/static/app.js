@@ -604,6 +604,7 @@ function showTab(tab) {
     const c = $('content');
     if (tab === 'inspire') renderInspire(c);
     else if (tab === 'itinerary') renderItinerary(c);
+    else if (tab === 'map') renderMap(c);
     else if (tab === 'chat') renderChat(c);
     else if (tab === 'friends') renderFriends(c);
     else renderBudget(c);
@@ -694,7 +695,10 @@ async function handleSmartAdd(tripId, type, content, metadata, btn, c) {
             body: JSON.stringify({ type, content, metadata })
         });
         await refreshTrip();
-        if (result.generatedStops && result.generatedStops.length > 0) {
+        if (result.aiError) {
+            lastAiResults = [];
+            say(result.aiError);
+        } else if (result.generatedStops && result.generatedStops.length > 0) {
             lastAiResults = result.generatedStops;
             say(`Added! Gemini created ${result.generatedStops.length} event${result.generatedStops.length !== 1 ? 's' : ''}`);
         } else if (result.aiAvailable) {
@@ -757,6 +761,7 @@ function renderInspire(c) {
         <div style="margin-top:24px">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
             <b style="font-size:14px">${insps.length} inspiration${insps.length !== 1 ? 's' : ''}</b>
+            ${(tripDetail.usedInspirationCount || 0) > 0 ? `<button id="historyBtn" class="btn small" style="font-size:12px;padding:4px 12px">History (${tripDetail.usedInspirationCount})</button>` : ''}
           </div>
           <div id="feed">${feedHtml}</div>
         </div>
@@ -765,16 +770,17 @@ function renderInspire(c) {
       <div class="panel" style="background: linear-gradient(180deg, #fff, #fff9f5);">
         ${aiAvailable ? `
         <h3>AI Suggestions</h3>
-        <p class="muted">Add an inspiration and Gemini will suggest itinerary events for your trip.</p>
+        <p class="muted">Add an inspiration and Gemini will extract specific activities and place them on your itinerary as confirmed picks.</p>
         <div id="aiResultsArea" style="margin:20px 0">
           <div id="aiResults" style="display:flex;flex-direction:column;gap:10px"></div>
         </div>
-        <button id="generate" class="btn primary wide" ${insps.length === 0 ? 'disabled' : ''}>Regenerate Full Itinerary</button>
+        <button id="generate" class="btn primary wide" ${insps.length === 0 ? 'disabled' : ''}>View Itinerary</button>
+        <p class="muted" style="font-size:11px;text-align:center;margin-top:8px">Your picks are already on the itinerary. Use "Fill day" on each day to let AI suggest extras.</p>
         ` : `
         <h3>Manual Mode</h3>
         <p class="muted">AI is unavailable (no API key configured). Inspirations are saved and you can manually create itinerary events in the Itinerary tab.</p>
         <div id="aiResults" style="display:flex;flex-direction:column;gap:10px;margin:20px 0"></div>
-        <button id="generate" class="btn primary wide" ${insps.length === 0 ? 'disabled' : ''}>Generate Basic Itinerary</button>
+        <button id="generate" class="btn primary wide" ${insps.length === 0 ? 'disabled' : ''}>View Itinerary</button>
         `}
       </div>
       ` : ''}
@@ -972,12 +978,7 @@ function renderInspire(c) {
 
     api('/api/trips/ai/status').then(s => {
         if (s.available && $('generate')) {
-            $('generate').textContent = 'Generate Itinerary with AI';
-            const hint = document.createElement('p');
-            hint.className = 'muted';
-            hint.style.cssText = 'font-size:12px; margin-top:8px; text-align:center';
-            hint.textContent = 'Powered by Gemini AI';
-            $('generate').parentNode.appendChild(hint);
+            $('generate').textContent = 'View Itinerary';
         }
     }).catch(() => {});
 
@@ -985,16 +986,57 @@ function renderInspire(c) {
         $('generate').onclick = async () => {
             const btn = $('generate');
             btn.classList.add('loading'); btn.disabled = true;
-            say('Generating your itinerary...');
             try {
                 await api('/api/trips/' + tripDetail.trip.id + '/itinerary/generate', { method: 'POST' });
                 await refreshTrip();
-                btn.classList.remove('loading');
-                btn.textContent = 'Done!';
-                setTimeout(() => { showTab('itinerary'); btn.disabled = false; btn.textContent = 'Regenerate Full Itinerary'; }, 800);
+                lastAiResults = null;
+                showTab('itinerary');
             } catch (e) { say(e.message); btn.classList.remove('loading'); btn.disabled = false; }
         };
     }
+
+    if ($('historyBtn')) {
+        $('historyBtn').onclick = async () => {
+            try {
+                const history = await api('/api/trips/' + tripDetail.trip.id + '/inspirations/history');
+                showInspirationHistory(history, c);
+            } catch (e) { say(e.message); }
+        };
+    }
+}
+
+function showInspirationHistory(items, container) {
+    const listHtml = items.length ? items.map(i => {
+        const label = i.type === 'VIDEO' ? 'Video' : i.type === 'VOICE' ? 'Voice' : i.type === 'PDF' ? 'PDF' : i.type === 'IMAGE' ? 'Image' : i.type === 'LINK' ? 'Link' : 'Text';
+        let contentHtml = i.content;
+        if (i.type === 'IMAGE' && i.content.startsWith('/uploads/')) {
+            contentHtml = `<img src="${i.content}" style="max-width:100px;max-height:60px;border-radius:8px;vertical-align:middle">`;
+            if (i.metadata && i.metadata !== 'uploaded image') contentHtml += ` <span>${i.metadata}</span>`;
+        } else if (i.type === 'LINK') {
+            contentHtml = `<a href="${i.content}" target="_blank" rel="noopener" style="color:var(--primary);text-decoration:underline">${i.content}</a>`;
+            if (i.metadata) contentHtml += ` <span class="muted" style="margin-left:4px">${i.metadata}</span>`;
+        }
+        const date = i.createdAt ? new Date(i.createdAt).toLocaleDateString('en-AU', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }) : '';
+        return `<div class="asset" style="opacity:0.8">
+          <div style="display:flex;align-items:center;gap:8px">
+            <span class="muted" style="font-size:11px;font-weight:700">${label}</span>
+            <span>${contentHtml}</span>
+          </div>
+          <span class="muted" style="font-size:11px">${date}</span>
+        </div>`;
+    }).join('') : '<p class="muted" style="text-align:center;padding:20px 0">No past inspirations.</p>';
+
+    container.innerHTML = `
+    <div class="panel" style="max-width:700px;margin:0 auto">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+        <h3 style="margin:0">Inspiration History</h3>
+        <button id="backFromHistory" class="btn small">Back</button>
+      </div>
+      <p class="muted" style="margin-bottom:16px">These inspirations were used to generate your itinerary and have been archived.</p>
+      ${listHtml}
+    </div>`;
+
+    $('backFromHistory').onclick = () => renderInspire(container);
 }
 
 // --- Itinerary ---
@@ -1056,6 +1098,10 @@ function renderItinerary(c) {
         if (s === 'DISCARDED') return '<span style="color:#999;font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:0.3px">Discarded</span>';
         return '<span style="color:#ff9800;font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:0.3px">Proposed</span>';
     }
+    function sourceBadge(source) {
+        if (source === 'AI') return '<span style="font-size:10px;font-weight:600;color:#7b1fa2;background:#f3e5f5;padding:2px 6px;border-radius:4px">AI fill</span>';
+        return '<span style="font-size:10px;font-weight:600;color:#1565c0;background:#e3f2fd;padding:2px 6px;border-radius:4px">Your pick</span>';
+    }
     function fmtTime(t) {
         if (!t) return '';
         const [h,m] = t.split(':').map(Number);
@@ -1080,7 +1126,10 @@ function renderItinerary(c) {
         return '<span class="cost-badge tba">TBA</span>';
     }
     function timePicker(pfx, val) {
-        return `<input type="text" id="${pfx}TimeInput" class="time-flatpickr" placeholder="Select time" value="${val || ''}" style="width:120px; text-align:center; padding:10px; border-radius:10px; border:1.5px solid var(--border); font-size:13px; font-weight:600; margin:0">`;
+        return `<div class="time-picker-wrap">
+            <svg class="time-picker-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+            <input type="text" id="${pfx}TimeInput" class="time-flatpickr" placeholder="Select time" value="${val || ''}" style="margin:0">
+        </div>`;
     }
     function readTime(pfx) {
         return document.getElementById(pfx + 'TimeInput')?.value || '12:00';
@@ -1148,19 +1197,19 @@ function renderItinerary(c) {
 
         <div class="timeline">
           ${stops.length ? stops.map((x, i) => `
-            <div class="stop pickStop ${i === selectedStopIndex ? 'active' : ''} ${x.status === 'DISCARDED' ? 'discarded' : ''}" data-index="${i}">
+            <div class="stop pickStop ${i === selectedStopIndex ? 'active' : ''} ${x.status === 'DISCARDED' ? 'discarded' : ''}" data-index="${i}" style="${x.source === 'AI' && x.status !== 'CONFIRMED' ? 'border-left:3px dashed #7b1fa2;opacity:0.85' : x.source === 'MANUAL' ? 'border-left:3px solid #1565c0' : x.status === 'CONFIRMED' ? 'border-left:3px solid #2e7d32' : ''}">
               <div style="display:flex;justify-content:space-between;align-items:flex-start">
                 <div style="flex:1">
                   <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap">
                     <span style="font-size:13px;font-weight:700;color:var(--text-muted);min-width:65px">${fmtTime(x.time)}${x.endTime ? ' – ' + fmtTime(x.endTime) : ''}</span>
                     ${catBadge(x.category)}
+                    ${sourceBadge(x.source)}
                     ${statusHtml(x.status)}
                     ${x.duration ? `<span class="duration-badge">${fmtDuration(x.duration)}</span>` : ''}
                     ${costBadge(x.estimatedCostPerPerson)}
                   </div>
                   <b style="font-size:15px;display:block;margin-bottom:2px">${x.name}</b>
                   ${x.aiReason || x.note ? `<div class="muted" style="font-size:12px">${x.aiReason || x.note}</div>` : ''}
-                  ${x.source === 'MANUAL' ? '<span class="muted" style="font-size:10px">Proposed by member</span>' : ''}
                 </div>
                 <button class="vote-chip ${x.votedByCurrentUser ? 'voted' : ''}" data-id="${x.id}">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="${x.votedByCurrentUser ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3H14z"/><path d="M7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg>
@@ -1169,9 +1218,21 @@ function renderItinerary(c) {
               </div>
             </div>`).join('') : `<div style="text-align:center;padding:40px 0">
             <p class="muted" style="margin:0">No stops planned for Day ${currentDay}.</p>
-            <p class="muted" style="font-size:12px;margin-top:4px">Generate an itinerary from Inspirations, or propose one below.</p>
+            <p class="muted" style="font-size:12px;margin-top:4px">Add inspirations in the Inspire tab, propose an activity below, or use "Fill day" to let AI suggest ideas.</p>
           </div>`}
         </div>
+
+        ${currentDay > 0 && !isViewer() ? `
+        <div class="fill-day-section" style="margin-top:20px;padding:16px;border:1.5px dashed var(--border);border-radius:14px;background:var(--bg)">
+          <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px">
+            <b style="font-size:13px">Fill rest of day</b>
+            <span class="muted" style="font-size:11px">AI will suggest activities around your confirmed stops</span>
+          </div>
+          <div style="display:flex;gap:8px">
+            <input id="fillDayHint" placeholder="Optional: e.g. relaxing, adventure, food tour..." style="flex:1;margin:0;font-size:13px;padding:10px 14px;border-radius:10px;border:1.5px solid var(--border)">
+            <button id="fillDayBtn" class="btn primary" style="font-size:13px;padding:10px 20px;white-space:nowrap">Fill day</button>
+          </div>
+        </div>` : ''}
 
         <div style="margin-top:20px;text-align:center">
           <button class="btn export-cal-full" style="font-size:12px;padding:8px 14px">Export full trip calendar</button>
@@ -1185,6 +1246,7 @@ function renderItinerary(c) {
             <div style="display:flex;align-items:center;gap:10px">
               <h3 style="margin:0;font-size:16px">Edit Stop</h3>
               ${catBadge(sel.category)}
+              ${sourceBadge(sel.source)}
               ${statusHtml(sel.status)}
             </div>
             <svg class="collapse-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg>
@@ -1232,8 +1294,7 @@ function renderItinerary(c) {
             ${!isViewer() ? `
             <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">
               <button id="saveEdit" class="btn primary" style="flex:1;padding:10px 16px;font-size:13px">Save changes</button>
-              ${sel.status !== 'CONFIRMED' ? `<button id="confirmItem" class="btn" style="background:#e8f5e9;border-color:#2e7d32;color:#2e7d32;padding:10px 16px;font-size:13px">Confirm</button>` : ''}
-              ${sel.status !== 'DISCARDED' ? `<button id="discardItem" class="btn" style="color:#999;padding:10px 16px;font-size:13px">Discard</button>` : ''}
+              ${sel.status !== 'CONFIRMED' ? `<button id="confirmItem" class="btn" style="background:#e8f5e9;border-color:#2e7d32;color:#2e7d32;padding:10px 16px;font-size:13px">Confirm</button>` : `<button id="unconfirmItem" class="btn" style="background:#fff3e0;border-color:#e65100;color:#e65100;padding:10px 16px;font-size:13px">Unconfirm</button>`}
               <button id="deleteItem" class="btn" style="color:var(--danger);padding:10px 16px;font-size:13px">Delete</button>
             </div>
             ` : ''}
@@ -1347,10 +1408,10 @@ function renderItinerary(c) {
             await refreshTrip(); renderItinerary(c); say('Activity confirmed');
         } catch (e) { say(e.message); }
     };
-    if ($('discardItem')) $('discardItem').onclick = async () => {
+    if ($('unconfirmItem')) $('unconfirmItem').onclick = async () => {
         try {
-            await api('/api/trips/itinerary/' + sel.id + '/status', { method: 'PUT', body: JSON.stringify({ status: 'DISCARDED' }) });
-            await refreshTrip(); renderItinerary(c); say('Activity discarded');
+            await api('/api/trips/itinerary/' + sel.id + '/status', { method: 'PUT', body: JSON.stringify({ status: 'PROPOSED' }) });
+            await refreshTrip(); renderItinerary(c); say('Activity unconfirmed');
         } catch (e) { say(e.message); }
     };
     if ($('deleteItem')) $('deleteItem').onclick = () => {
@@ -1372,8 +1433,13 @@ function renderItinerary(c) {
         if (!name) return say('Enter an activity name');
         const dur = $('propDuration').value;
         const propCostVal = $('propCost').value;
+        const btn = $('proposeBtn');
+        btn.disabled = true; btn.textContent = 'Locating...';
         try {
-            await api('/api/trips/' + tripDetail.trip.id + '/itinerary/propose', { method: 'POST', body: JSON.stringify({
+            const city = tripDetail.trip.city || '';
+            const coords = await geocodeStop(name, city);
+            btn.textContent = 'Saving...';
+            const body = {
                 dayNumber: String(currentDay),
                 time: readTime('pt'),
                 name,
@@ -1381,10 +1447,30 @@ function renderItinerary(c) {
                 category: $('propCat').value,
                 duration: dur ? parseInt(dur) : null,
                 estimatedCostPerPerson: propCostVal ? propCostVal : null
-            }) });
+            };
+            if (coords) { body.latitude = coords.lat; body.longitude = coords.lng; }
+            await api('/api/trips/' + tripDetail.trip.id + '/itinerary/propose', { method: 'POST', body: JSON.stringify(body) });
             await refreshTrip(); renderItinerary(c); say('Activity proposed');
         } catch (e) { say(e.message); }
+        finally { btn.disabled = false; btn.textContent = 'Propose activity'; }
     };
+    // Fill day
+    if ($('fillDayBtn')) {
+        $('fillDayBtn').onclick = async () => {
+            const btn = $('fillDayBtn');
+            const hint = $('fillDayHint').value.trim();
+            btn.classList.add('loading'); btn.disabled = true; btn.textContent = 'Filling...';
+            try {
+                await api('/api/trips/' + tripDetail.trip.id + '/itinerary/fill-day', {
+                    method: 'POST',
+                    body: JSON.stringify({ dayNumber: String(currentDay), hint: hint || null })
+                });
+                await refreshTrip(); renderItinerary(c); say('Day filled with suggestions');
+            } catch (e) { say(e.message); }
+            btn.classList.remove('loading'); btn.disabled = false; btn.textContent = 'Fill day';
+        };
+    }
+
     // Calendar exports
     document.querySelectorAll('.export-cal-btn').forEach(b => b.onclick = (e) => {
         e.preventDefault();
@@ -1398,6 +1484,178 @@ function renderItinerary(c) {
     if (typeof flatpickr !== 'undefined') {
         flatpickr('.time-flatpickr', { enableTime: true, noCalendar: true, dateFormat: "H:i", time_24hr: false });
     }
+}
+
+// --- Map ---
+let mapInstance = null;
+const geocodeCache = {};
+
+function extractPlaceQueries(name) {
+    const queries = [];
+    let n = name;
+    n = n.replace(/^(visit|explore|walk through|walk along|walk to|stroll down|stroll through|head to|go to|check out|try|enjoy|discover|experience|tour|see|grab|have|get|take a?|stop at|stop by|drop by|swing by|wander|browse|shop at|dine at|eat at|lunch at|dinner at|breakfast at|drinks at|late night|early morning)\s+/i, '');
+    n = n.replace(/^(the|a|an)\s+/i, '');
+    if (n !== name) queries.push(n.trim());
+    const atIn = name.match(/\b(?:at|in|near|on)\s+(.+)/i);
+    if (atIn) {
+        let loc = atIn[1].replace(/^\s*(the|a|an)\s+/i, '').replace(/\(.*?\)/g, '').trim();
+        if (loc && loc !== name) queries.push(loc);
+    }
+    const paren = name.match(/\(([^)]+)\)/);
+    if (paren) queries.push(paren[1].trim());
+    const ampersand = name.split(/\s*[&]\s*/);
+    if (ampersand.length > 1) queries.push(ampersand[0].replace(/^(the|a|an)\s+/i, '').trim());
+    const toSplit = name.match(/^(.+?)\s+to\s+(.+?)(?:\s+(?:walk|trail|hike|coastal|path))/i);
+    if (toSplit) queries.push(toSplit[1].trim());
+    n = name.replace(/\b(dining|drinks?|food|walk|ride|tour|climb|visit|trip|cruise|shopping|snorkeling|surfing|hiking|kayaking)\b/gi, '').replace(/\s{2,}/g, ' ').replace(/^(the|a|an)\s+/i, '').trim();
+    if (n && n !== name && !queries.includes(n)) queries.push(n);
+    if (!queries.includes(name)) queries.push(name);
+    return [...new Set(queries)];
+}
+
+async function geocodeStop(name, city) {
+    const key = `${name}|${city}`;
+    if (geocodeCache[key]) return geocodeCache[key];
+    const queries = extractPlaceQueries(name);
+    for (let i = 0; i < queries.length; i++) {
+        const q = queries[i];
+        try {
+            if (i > 0) await new Promise(r => setTimeout(r, 1100));
+            const encoded = encodeURIComponent(`${q}, ${city}`);
+            const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encoded}`, {
+                headers: { 'Accept': 'application/json' }
+            });
+            if (!res.ok) continue;
+            const data = await res.json();
+            if (data.length > 0) {
+                const result = { lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon) };
+                geocodeCache[key] = result;
+                return result;
+            }
+        } catch (e) { console.warn('Geocode failed for', q, e); }
+    }
+    return null;
+}
+
+function renderMap(c) {
+    if (!tripDetail) return;
+    const stops = tripDetail.itinerary || [];
+    const dayCount = getTripDayCount();
+    const city = tripDetail.trip.city || '';
+
+    c.innerHTML = `
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px">
+        ${Array.from({length: dayCount}, (_, i) => i + 1).map(d =>
+            `<button class="map-day-btn btn ${d === 1 ? 'primary' : ''}" data-day="${d}" style="padding:8px 20px;font-size:13px;border-radius:10px">Day ${d}</button>`
+        ).join('')}
+        <button class="map-day-btn btn" data-day="all" style="padding:8px 20px;font-size:13px;border-radius:10px">All Days</button>
+      </div>
+      <div id="mapContainer" style="height:500px;border-radius:16px;overflow:hidden;border:1.5px solid var(--border);margin-bottom:16px"></div>
+      <div id="mapLegend" style="display:flex;flex-wrap:wrap;gap:16px;margin-bottom:16px;font-size:12px">
+        <span style="display:inline-flex;align-items:center;gap:5px"><span style="width:10px;height:10px;border-radius:50%;background:#2e7d32"></span>Activity</span>
+        <span style="display:inline-flex;align-items:center;gap:5px"><span style="width:10px;height:10px;border-radius:50%;background:#e65100"></span>Food</span>
+        <span style="display:inline-flex;align-items:center;gap:5px"><span style="width:10px;height:10px;border-radius:50%;background:#1565c0"></span>Stay</span>
+        <span style="display:inline-flex;align-items:center;gap:5px"><span style="width:10px;height:10px;border-radius:50%;background:#7b1fa2"></span>Transport</span>
+        <span style="display:inline-flex;align-items:center;gap:5px"><span style="width:10px;height:10px;border-radius:50%;background:#c62828"></span>Misc</span>
+      </div>
+      <div id="mapStopList"></div>
+    `;
+
+    if (mapInstance) { mapInstance.remove(); mapInstance = null; }
+    mapInstance = L.map('mapContainer', { scrollWheelZoom: false }).setView([0, 0], 2);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors',
+        maxZoom: 19
+    }).addTo(mapInstance);
+
+    let activeDay = 1;
+
+    async function showDay(day) {
+        activeDay = day;
+        document.querySelectorAll('.map-day-btn').forEach(b => {
+            const d = b.dataset.day;
+            b.classList.toggle('primary', d === String(day) || d === day);
+        });
+
+        mapInstance.eachLayer(l => { if (l instanceof L.Marker || l instanceof L.Polyline) mapInstance.removeLayer(l); });
+
+        const dayStops = day === 'all'
+            ? stops.filter(s => s.dayNumber > 0)
+            : stops.filter(s => s.dayNumber === day);
+
+        const sorted = [...dayStops].sort((a, b) => {
+            if (a.dayNumber !== b.dayNumber) return a.dayNumber - b.dayNumber;
+            return (a.time || '').localeCompare(b.time || '');
+        });
+
+        const needsGeocode = sorted.filter(s => (s.latitude == null || s.longitude == null) && !geocodeCache[`${s.name}|${city}`]);
+        const listEl = document.getElementById('mapStopList');
+        if (needsGeocode.length > 0 && listEl) {
+            listEl.innerHTML = `<div style="text-align:center;padding:24px;color:var(--text-muted);font-size:13px">Locating ${needsGeocode.length} place${needsGeocode.length > 1 ? 's' : ''} on the map...</div>`;
+        }
+        for (let i = 0; i < needsGeocode.length; i++) {
+            const s = needsGeocode[i];
+            if (i > 0) await new Promise(r => setTimeout(r, 1100));
+            await geocodeStop(s.name, city);
+        }
+
+        const catColors = { FOOD: '#e65100', STAY: '#1565c0', TRANSPORT: '#7b1fa2', ACTIVITY: '#2e7d32', MISC: '#c62828' };
+        const points = [];
+        let listHtml = '<div style="display:flex;flex-direction:column;gap:8px">';
+
+        for (let i = 0; i < sorted.length; i++) {
+            const s = sorted[i];
+            let lat = s.latitude, lng = s.longitude;
+
+            if (lat == null || lng == null) {
+                const cached = geocodeCache[`${s.name}|${city}`];
+                if (cached) { lat = cached.lat; lng = cached.lng; }
+            }
+
+            const color = catColors[(s.category || 'ACTIVITY').toUpperCase()] || '#2e7d32';
+            const num = i + 1;
+            const statusTag = s.status === 'CONFIRMED'
+                ? '<span style="color:#2e7d32;font-weight:700;font-size:10px;margin-left:6px">CONFIRMED</span>'
+                : '<span style="color:#e65100;font-weight:600;font-size:10px;margin-left:6px">PROPOSED</span>';
+            const dayTag = day === 'all' ? `<span style="color:var(--text-muted);font-size:10px;margin-left:6px">Day ${s.dayNumber}</span>` : '';
+
+            if (lat != null && lng != null) {
+                const icon = L.divIcon({
+                    className: '',
+                    html: `<div style="width:28px;height:28px;border-radius:50%;background:${color};color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;border:2.5px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.3)">${num}</div>`,
+                    iconSize: [28, 28],
+                    iconAnchor: [14, 14]
+                });
+                const marker = L.marker([lat, lng], { icon }).addTo(mapInstance);
+                marker.bindPopup(`<b>${num}. ${escapeHtml(s.name)}</b><br>${escapeHtml(s.time || 'TBD')}${s.duration ? ' · ' + s.duration + 'min' : ''}<br><i>${escapeHtml(s.note || '')}</i>`);
+                points.push([lat, lng]);
+            }
+
+            listHtml += `
+                <div style="display:flex;align-items:center;gap:12px;padding:10px 14px;background:var(--card);border-radius:10px;border:1.5px solid var(--border)">
+                    <div style="min-width:28px;height:28px;border-radius:50%;background:${color};color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700">${num}</div>
+                    <div style="flex:1;min-width:0">
+                        <div style="font-weight:600;font-size:13px">${s.name}${statusTag}${dayTag}</div>
+                        <div style="color:var(--text-muted);font-size:11px">${s.time || 'TBD'}${s.duration ? ' · ' + s.duration + 'min' : ''}${s.estimatedCostPerPerson != null ? ' · $' + Number(s.estimatedCostPerPerson).toFixed(0) + '/pp' : ''}</div>
+                    </div>
+                </div>`;
+        }
+        listHtml += '</div>';
+        if (listEl) listEl.innerHTML = listHtml;
+
+        if (points.length > 1) {
+            L.polyline(points, { color: '#e65100', weight: 2.5, opacity: 0.6, dashArray: '8 6' }).addTo(mapInstance);
+            mapInstance.fitBounds(L.latLngBounds(points).pad(0.15));
+        } else if (points.length === 1) {
+            mapInstance.setView(points[0], 14);
+        }
+    }
+
+    document.querySelectorAll('.map-day-btn').forEach(b => {
+        b.onclick = () => showDay(b.dataset.day === 'all' ? 'all' : parseInt(b.dataset.day));
+    });
+
+    showDay(1).catch(e => console.error('showDay error:', e));
 }
 
 // --- Chat ---
@@ -1435,7 +1693,7 @@ async function renderChat(c) {
             return `<div class="chat-msg ${mine ? 'mine' : ''}">
               <div class="chat-avatar">${initials(m.senderName)}</div>
               <div>
-                ${!mine ? `<div class="chat-sender">${m.senderName}</div>` : ''}
+                ${!mine ? `<div class="chat-sender">${escapeHtml(m.senderName)}</div>` : ''}
                 <div class="chat-bubble">${escapeHtml(m.content)}</div>
                 <div class="chat-time">${fmtChatTime(m.createdAt)}</div>
               </div>
@@ -1483,7 +1741,7 @@ async function renderChat(c) {
         div.innerHTML = `
           <div class="chat-avatar">${initials(m.senderName)}</div>
           <div>
-            ${!mine ? `<div class="chat-sender">${m.senderName}</div>` : ''}
+            ${!mine ? `<div class="chat-sender">${escapeHtml(m.senderName)}</div>` : ''}
             <div class="chat-bubble">${escapeHtml(m.content)}</div>
             <div class="chat-time">${fmtChatTime(m.createdAt)}</div>
           </div>`;

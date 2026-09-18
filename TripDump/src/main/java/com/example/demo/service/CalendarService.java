@@ -49,7 +49,8 @@ public class CalendarService {
             } catch (Exception ignored) {}
 
             LocalDateTime start = day.atTime(hour, minute);
-            LocalDateTime end = start.plusHours(2);
+            int durationMinutes = stop.getDuration() != null ? stop.getDuration() : 120;
+            LocalDateTime end = start.plusMinutes(durationMinutes);
 
             sb.append("BEGIN:VEVENT\r\n");
             sb.append("DTSTART:").append(start.format(dtf)).append("\r\n");

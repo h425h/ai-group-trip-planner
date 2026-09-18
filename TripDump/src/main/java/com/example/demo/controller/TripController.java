@@ -149,6 +149,8 @@ public class TripController {
             Map<String, Object> result = tripService.smartAddInspiration(id, userId,
                     request.getType(), request.getContent(), request.getMetadata());
             return ResponseEntity.ok(result);
+        } catch (GeminiOverloadedException e) {
+            return ResponseEntity.status(503).body(Map.of("error", e.getMessage()));
         } catch (IllegalStateException e) {
             return ResponseEntity.status(401).body(Map.of("error", e.getMessage()));
         }
@@ -164,6 +166,12 @@ public class TripController {
         }
     }
 
+    @GetMapping("/{id}/inspirations/history")
+    public ResponseEntity<?> getInspirationHistory(@PathVariable Long id, HttpSession session) {
+        getUserId(session);
+        return ResponseEntity.ok(tripService.getInspirationHistory(id));
+    }
+
     // --- Itinerary ---
 
     @GetMapping("/{id}/itinerary")
@@ -176,7 +184,26 @@ public class TripController {
 
     @PostMapping("/{id}/itinerary/generate")
     public ResponseEntity<?> generateItinerary(@PathVariable Long id) {
-        return ResponseEntity.ok(tripService.generateItinerary(id));
+        try {
+            return ResponseEntity.ok(tripService.generateItinerary(id));
+        } catch (GeminiOverloadedException e) {
+            return ResponseEntity.status(503).body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PostMapping("/{id}/itinerary/fill-day")
+    public ResponseEntity<?> fillDay(@PathVariable Long id, @RequestBody Map<String, String> body, HttpSession session) {
+        try {
+            Long userId = getUserId(session);
+            assertNotViewer(id, userId);
+            int dayNumber = Integer.parseInt(body.getOrDefault("dayNumber", "1"));
+            String hint = body.get("hint");
+            return ResponseEntity.ok(tripService.fillDay(id, dayNumber, hint));
+        } catch (GeminiOverloadedException e) {
+            return ResponseEntity.status(503).body(Map.of("error", e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(401).body(Map.of("error", e.getMessage()));
+        }
     }
 
     @PostMapping("/{id}/itinerary/propose")
@@ -186,12 +213,16 @@ public class TripController {
             assertNotViewer(id, userId);
             String costStr = body.get("estimatedCostPerPerson");
             Double cost = (costStr != null && !costStr.isEmpty()) ? Double.parseDouble(costStr) : null;
+            String latStr = body.get("latitude");
+            String lngStr = body.get("longitude");
+            Double lat = (latStr != null && !latStr.isEmpty()) ? Double.parseDouble(latStr) : null;
+            Double lng = (lngStr != null && !lngStr.isEmpty()) ? Double.parseDouble(lngStr) : null;
             ItineraryStop stop = tripService.proposeActivity(id, userId,
                     Integer.parseInt(body.getOrDefault("dayNumber", "1")),
                     body.get("time"), body.get("name"), body.get("note"),
                     body.get("category"),
                     body.get("duration") != null && !body.get("duration").isEmpty() ? Integer.parseInt(body.get("duration")) : null,
-                    cost);
+                    cost, lat, lng);
             return ResponseEntity.ok(stop);
         } catch (IllegalStateException e) {
             return ResponseEntity.status(401).body(Map.of("error", e.getMessage()));

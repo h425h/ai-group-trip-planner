@@ -16,10 +16,6 @@ public class MembershipService {
     private final UserRepository userRepository;
     private final InvitationRepository invitationRepository;
 
-    public List<TripMember> getMembers(Long tripId) {
-        return tripMemberRepository.findByTripId(tripId);
-    }
-
     @Transactional
     public TripMember changeRole(Long tripId, Long targetUserId, String newRole, Long requesterId) {
         assertOwner(tripId, requesterId);

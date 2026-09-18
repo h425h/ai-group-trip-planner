@@ -47,6 +47,9 @@ public class ItineraryStop {
 
     private Double estimatedCostPerPerson;
 
+    private Double latitude;
+    private Double longitude;
+
     @Builder.Default
     private String status = "PROPOSED";
 

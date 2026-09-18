@@ -10,6 +10,7 @@ import java.util.List;
 public class TripDetailResponse {
     private Trip trip;
     private long inspirationCount;
+    private long usedInspirationCount;
     private int memberCount;
     private List<MemberInfo> members;
     private List<Inspiration> inspirations;

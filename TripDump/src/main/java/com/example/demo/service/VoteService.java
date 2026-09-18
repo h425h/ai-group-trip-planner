@@ -34,10 +34,6 @@ public class VoteService {
         return voteRepository.countByItemId(itemId);
     }
 
-    public boolean hasVoted(Long itemId, Long userId) {
-        return voteRepository.existsByItemIdAndUserId(itemId, userId);
-    }
-
     public void populateVoteData(List<ItineraryStop> stops, Long userId) {
         if (stops.isEmpty()) return;
         List<Long> ids = stops.stream().map(ItineraryStop::getId).toList();

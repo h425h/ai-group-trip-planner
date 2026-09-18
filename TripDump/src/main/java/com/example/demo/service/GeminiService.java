@@ -79,6 +79,8 @@ public class GeminiService {
                 - suggestedCity (string or null, which city this activity is located in)
                 - locationWarning (string or null, ONLY set this if the activity is NOT in the city the user will be in on the suggested day. Explain: the distance, approximate travel time by car/train/flight, and whether it is practical as a day trip. Example: "Sydney Harbour Bridge is in Sydney, ~280km from Canberra. Drive: ~3h | Train: ~4h | Flight: ~1h. Consider visiting during your Sydney days instead.")
                 - travelOptions (string or null, ONLY if locationWarning is set. Compact format like "3h drive | 4h train | 1h flight")
+                - latitude (number, the latitude of this place, e.g. -33.8568)
+                - longitude (number, the longitude of this place, e.g. 151.2153)
 
                 Rules:
                 - If the input mentions multiple distinct activities, create a SEPARATE event for each one.
@@ -107,6 +109,9 @@ public class GeminiService {
 
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
 
+            if (response.statusCode() == 503) {
+                throw new GeminiOverloadedException("Gemini AI is experiencing high demand right now. Please try again in a moment.");
+            }
             if (response.statusCode() != 200) {
                 System.err.println("Gemini processInspiration error " + response.statusCode() + ": " + response.body());
                 return null;
@@ -115,13 +120,15 @@ public class GeminiService {
             JsonNode root = objectMapper.readTree(response.body());
             String text = root.at("/candidates/0/content/parts/0/text").asText("");
             return text.strip();
+        } catch (GeminiOverloadedException e) {
+            throw e;
         } catch (Exception e) {
             System.err.println("Gemini processInspiration failed: " + e.getMessage());
             return null;
         }
     }
 
-    public String generateItinerary(String city, String dates, String budget, int groupSize, List<String> inspirations, String locationContext, String currency) {
+    public String generateItinerary(String city, String dates, String budget, int groupSize, List<String> inspirations, String locationContext, String currency, int dayCount) {
         if (!isAvailable()) return null;
 
         String inspirationList = inspirations.isEmpty()
@@ -134,6 +141,7 @@ public class GeminiService {
         String prompt = String.format("""
                 You are a travel planner. Create a day-by-day itinerary for a trip to %s.
                 Dates: %s
+                TOTAL NUMBER OF DAYS: %d (you MUST generate activities for EVERY day from day 1 through day %d inclusive — do not skip the last day)
                 Budget: %s
                 Group size: %d people
 
@@ -144,19 +152,22 @@ public class GeminiService {
                 - %s
 
                 Return ONLY a JSON array of objects with these fields:
-                - dayNumber (int, starting at 1)
+                - dayNumber (int, starting at 1, up to and including %d)
                 - time (string like "09:00", "12:30", "19:00")
                 - name (string, the activity name — keep it under 80 chars, NO emojis)
                 - note (string, brief description, NO emojis)
                 - category (one of: FOOD, STAY, TRANSPORT, ACTIVITY, MISC)
                 - duration (int, estimated duration in minutes)
                 - estimatedCostPerPerson (number, rough cost per person in %s, use 0 if free)
+                - latitude (number, the latitude of this place, e.g. -33.8568)
+                - longitude (number, the longitude of this place, e.g. 151.2153)
 
-                Include 3-5 activities per day. Incorporate the group's inspirations naturally.
+                Include 3-5 activities per day for ALL %d days. Incorporate the group's inspirations naturally.
+                If the user requests something for "each night" or "every day", it must appear on ALL %d days, not just some.
                 For multi-city trips, assign activities to the correct days based on which city is visited when.
                 Do NOT include any emojis in name or note fields.
                 Return ONLY the JSON array, no markdown formatting, no explanation.""",
-                city, dates, budget, groupSize, locationBlock, inspirationList, cur);
+                city, dates, dayCount, dayCount, budget, groupSize, locationBlock, inspirationList, dayCount, cur, dayCount, dayCount);
 
         try {
             String url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent?key=" + apiKey;
@@ -171,6 +182,9 @@ public class GeminiService {
 
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
 
+            if (response.statusCode() == 503) {
+                throw new GeminiOverloadedException("Gemini AI is experiencing high demand right now. Please try again in a moment.");
+            }
             if (response.statusCode() != 200) {
                 System.err.println("Gemini API error " + response.statusCode() + ": " + response.body());
                 return null;
@@ -179,6 +193,8 @@ public class GeminiService {
             JsonNode root = objectMapper.readTree(response.body());
             String text = root.at("/candidates/0/content/parts/0/text").asText("");
             return text.strip();
+        } catch (GeminiOverloadedException e) {
+            throw e;
         } catch (Exception e) {
             System.err.println("Gemini API call failed: " + e.getMessage());
             return null;
@@ -187,7 +203,7 @@ public class GeminiService {
 
     public String generateItineraryAroundExisting(String city, String dates, String budget, int groupSize,
                                                     List<String> inspirations, String existingActivities,
-                                                    String locationContext, String currency) {
+                                                    String locationContext, String currency, int dayCount) {
         if (!isAvailable()) return null;
 
         String inspirationList = inspirations.isEmpty()
@@ -199,6 +215,7 @@ public class GeminiService {
 
         String prompt = String.format("""
                 You are a travel planner. A trip to %s (%s) already has some activities planned.
+                TOTAL NUMBER OF DAYS: %d (you MUST generate gap-fill activities for EVERY day from day 1 through day %d inclusive — do not skip any day)
                 Budget: %s
                 Group size: %d people
 
@@ -214,19 +231,21 @@ public class GeminiService {
                 Do NOT duplicate or replace any existing activities. Only add NEW activities that complement what is already planned.
 
                 Return ONLY a JSON array of the NEW activities to add (do not include the existing ones). Each object must have:
-                - dayNumber (int, starting at 1)
+                - dayNumber (int, starting at 1, up to and including %d)
                 - time (string like "09:00", "12:30", "19:00" — pick times that don't conflict with existing activities)
                 - name (string, the activity name — keep it under 80 chars, NO emojis)
                 - note (string, brief description, NO emojis)
                 - category (one of: FOOD, STAY, TRANSPORT, ACTIVITY, MISC)
                 - duration (int, estimated duration in minutes)
                 - estimatedCostPerPerson (number, rough cost per person in %s, use 0 if free)
+                - latitude (number, the latitude of this place, e.g. -33.8568)
+                - longitude (number, the longitude of this place, e.g. 151.2153)
 
-                Add 2-4 additional activities per day to fill gaps (meals, transport, sightseeing).
+                Add 2-4 additional activities per day to fill gaps for ALL %d days (meals, transport, sightseeing).
                 For multi-city trips, assign activities to the correct days based on which city is visited when.
                 Do NOT include any emojis in name or note fields.
                 Return ONLY the JSON array, no markdown formatting, no explanation.""",
-                city, dates, budget, groupSize, locationBlock, existingActivities, inspirationList, cur);
+                city, dates, dayCount, dayCount, budget, groupSize, locationBlock, existingActivities, inspirationList, dayCount, cur, dayCount);
 
         try {
             String url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent?key=" + apiKey;
@@ -240,6 +259,9 @@ public class GeminiService {
 
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
 
+            if (response.statusCode() == 503) {
+                throw new GeminiOverloadedException("Gemini AI is experiencing high demand right now. Please try again in a moment.");
+            }
             if (response.statusCode() != 200) {
                 System.err.println("Gemini gap-fill API error " + response.statusCode() + ": " + response.body());
                 return null;
@@ -248,8 +270,84 @@ public class GeminiService {
             JsonNode root = objectMapper.readTree(response.body());
             String text = root.at("/candidates/0/content/parts/0/text").asText("");
             return text.strip();
+        } catch (GeminiOverloadedException e) {
+            throw e;
         } catch (Exception e) {
             System.err.println("Gemini gap-fill API call failed: " + e.getMessage());
+            return null;
+        }
+    }
+
+    public String fillDayGaps(String city, int dayNumber, String existingStopsDesc, String hint, String currency, String locationContext, String otherDaysActivities) {
+        if (!isAvailable()) return null;
+
+        String hintBlock = (hint != null && !hint.isBlank())
+                ? "The user wants this kind of vibe for the day: " + hint
+                : "Fill the gaps with a good mix of activities, meals, and transport.";
+        String locationBlock = (locationContext != null && !locationContext.isBlank()) ? locationContext : "The trip is based in " + city + ".";
+        String cur = (currency != null && !currency.isBlank()) ? currency : "USD";
+        String dedupeBlock = (otherDaysActivities != null && !otherDaysActivities.isBlank())
+                ? "\nACTIVITIES ALREADY ON OTHER DAYS (do NOT suggest these again — pick different places/experiences):\n" + otherDaysActivities
+                : "";
+
+        String prompt = String.format("""
+                You are a travel planner. You are filling gaps for DAY %d of a trip to %s.
+
+                LOCATION CONTEXT:
+                %s
+
+                These activities are already CONFIRMED for day %d (do NOT replace, move, or duplicate any of them):
+                %s
+                %s
+
+                %s
+
+                Your job: add activities to fill the empty time slots around the confirmed activities.
+                Suggest meals if none exist, transport between activities, and leisure/sightseeing to round out the day.
+
+                Return ONLY a JSON array of the NEW activities to add. Each object must have:
+                - time (string like "09:00", "12:30", "19:00" — must NOT conflict with existing activity times)
+                - name (string, the activity name — keep it under 80 chars, NO emojis)
+                - note (string, brief description, NO emojis)
+                - category (one of: FOOD, STAY, TRANSPORT, ACTIVITY, MISC)
+                - duration (int, estimated duration in minutes)
+                - estimatedCostPerPerson (number, rough cost per person in %s, use 0 if free)
+                - latitude (number, the latitude of this place, e.g. -33.8568)
+                - longitude (number, the longitude of this place, e.g. 151.2153)
+
+                Add 2-4 activities to fill the gaps. Do NOT overlap with existing times.
+                Do NOT suggest activities that already appear on other days of this trip.
+                Do NOT include any emojis in name or note fields.
+                Return ONLY the JSON array, no markdown formatting, no explanation.""",
+                dayNumber, city, locationBlock, dayNumber, existingStopsDesc, dedupeBlock, hintBlock, cur);
+
+        try {
+            String url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent?key=" + apiKey;
+            String requestBody = objectMapper.writeValueAsString(new GeminiRequest(prompt));
+
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(url))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(requestBody))
+                    .build();
+
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+
+            if (response.statusCode() == 503) {
+                throw new GeminiOverloadedException("Gemini AI is experiencing high demand right now. Please try again in a moment.");
+            }
+            if (response.statusCode() != 200) {
+                System.err.println("Gemini fill-day error " + response.statusCode() + ": " + response.body());
+                return null;
+            }
+
+            JsonNode root = objectMapper.readTree(response.body());
+            String text = root.at("/candidates/0/content/parts/0/text").asText("");
+            return text.strip();
+        } catch (GeminiOverloadedException e) {
+            throw e;
+        } catch (Exception e) {
+            System.err.println("Gemini fill-day failed: " + e.getMessage());
             return null;
         }
     }

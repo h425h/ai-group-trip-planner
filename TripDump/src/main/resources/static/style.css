@@ -1397,6 +1397,115 @@ textarea:focus { border-color: var(--primary); background: #fff; }
 }
 
 /* Responsive */
+/* Time picker */
+.time-picker-wrap {
+  position: relative;
+  display: inline-block;
+  width: 100%;
+}
+.time-picker-wrap .time-flatpickr {
+  width: 100%;
+  padding: 12px 16px 12px 40px;
+  border: 1.5px solid var(--border);
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  background: #fff;
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.time-picker-wrap .time-flatpickr:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(255, 110, 74, 0.1);
+}
+.time-picker-icon {
+  position: absolute;
+  left: 13px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+/* Flatpickr theme overrides */
+.flatpickr-calendar {
+  border-radius: 14px !important;
+  box-shadow: 0 8px 28px rgba(0,0,0,0.10) !important;
+  border: 1.5px solid var(--border) !important;
+  font-family: 'Inter', system-ui, sans-serif !important;
+  width: auto !important;
+  min-width: 0 !important;
+  padding: 8px !important;
+  background: #fff !important;
+}
+.flatpickr-calendar.noCalendar {
+  width: 200px !important;
+}
+.flatpickr-calendar::before,
+.flatpickr-calendar::after {
+  display: none !important;
+}
+.flatpickr-time {
+  max-height: 48px !important;
+  height: 48px !important;
+  border: none !important;
+  background: var(--bg) !important;
+  border-radius: 10px !important;
+  overflow: hidden !important;
+}
+.flatpickr-time input {
+  font-weight: 600 !important;
+  font-size: 16px !important;
+  color: var(--text) !important;
+  background: transparent !important;
+  border: none !important;
+  height: 48px !important;
+}
+.flatpickr-time input:hover,
+.flatpickr-time input:focus {
+  background: rgba(255, 110, 74, 0.08) !important;
+}
+.flatpickr-time .flatpickr-time-separator {
+  color: var(--text-muted) !important;
+  font-weight: 600 !important;
+  font-size: 16px !important;
+  height: 48px !important;
+  line-height: 48px !important;
+}
+.flatpickr-time .flatpickr-am-pm {
+  font-weight: 600 !important;
+  font-size: 13px !important;
+  color: var(--primary) !important;
+  background: transparent !important;
+  border: none !important;
+  height: 48px !important;
+  border-left: 1.5px solid var(--border) !important;
+  border-radius: 0 !important;
+}
+.flatpickr-time .flatpickr-am-pm:hover,
+.flatpickr-time .flatpickr-am-pm:focus {
+  background: rgba(255, 110, 74, 0.08) !important;
+}
+.flatpickr-time .numInputWrapper {
+  height: 48px !important;
+}
+.flatpickr-time .numInputWrapper span.arrowUp,
+.flatpickr-time .numInputWrapper span.arrowDown {
+  border: none !important;
+  opacity: 0 !important;
+  padding: 0 !important;
+}
+.flatpickr-time .numInputWrapper:hover span.arrowUp,
+.flatpickr-time .numInputWrapper:hover span.arrowDown {
+  opacity: 0.5 !important;
+}
+.flatpickr-time .numInputWrapper span.arrowUp::after,
+.flatpickr-time .numInputWrapper span.arrowDown::after {
+  border-bottom-color: var(--text) !important;
+  border-top-color: var(--text) !important;
+}
+
 @media (max-width: 900px) {
   #auth { grid-template-columns: 1fr; }
   .art { display: none; }
