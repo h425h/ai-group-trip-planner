@@ -476,11 +476,31 @@ public class TripController {
         return ResponseEntity.ok(tripService.toggleOwedCleared(id));
     }
 
-    // --- AI Status ---
+    // --- AI Status & Provider ---
 
     @GetMapping("/ai/status")
     public ResponseEntity<?> aiStatus() {
-        return ResponseEntity.ok(Map.of("available", geminiService.isAvailable()));
+        return ResponseEntity.ok(Map.of(
+            "available", geminiService.isAvailable(),
+            "provider", geminiService.getProvider(),
+            "geminiAvailable", geminiService.isGeminiAvailable(),
+            "groqAvailable", geminiService.isGroqAvailable()
+        ));
+    }
+
+    @PutMapping("/ai/provider")
+    public ResponseEntity<?> setAiProvider(@RequestBody Map<String, String> body, HttpSession session) {
+        try {
+            getUserId(session);
+            String provider = body.get("provider");
+            geminiService.setProvider(provider);
+            return ResponseEntity.ok(Map.of(
+                "provider", geminiService.getProvider(),
+                "available", geminiService.isAvailable()
+            ));
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
     }
 
     // --- Chat ---

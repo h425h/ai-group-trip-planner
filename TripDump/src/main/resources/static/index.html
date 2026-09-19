@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>TripDump | Trip Planning Reimagined</title>
-  <link rel="stylesheet" href="style.css?v=20">
+  <link rel="stylesheet" href="style.css?v=24">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
@@ -109,17 +109,112 @@
 
   <!-- Account Modal -->
   <div id="accountModal" class="modal-bg hidden">
-    <div class="modal">
+    <div class="modal" style="max-height:90vh; overflow-y:auto">
       <div class="muted">ACCOUNT</div>
       <button id="accountClose" style="position:absolute; top:20px; right:20px; background:transparent; border:0; font-size:24px; color:var(--text-muted); cursor:pointer;">&times;</button>
       <h2 style="margin:10px 0">Your details</h2>
       <p class="muted" style="margin-bottom:25px">Update your personal information. Changes save automatically.</p>
 
-      <label class="muted">Name</label>
-      <input id="accountName" placeholder="Name">
+      <div style="display:flex; align-items:center; gap:16px; margin-bottom:20px">
+        <div id="avatarPreview" style="width:56px; height:56px; min-width:56px; border-radius:50%; display:grid; place-items:center; font-weight:700; font-size:20px; color:#fff; cursor:pointer" title="Click to change colour"></div>
+        <div style="flex:1">
+          <label class="muted" style="margin-bottom:4px">Name</label>
+          <input id="accountName" placeholder="Name" style="margin-bottom:0">
+        </div>
+      </div>
 
       <label class="muted">Email</label>
       <input id="accountEmail" type="email" placeholder="Email">
+
+      <div id="avatarColorPicker" class="hidden" style="margin-top:8px; margin-bottom:12px">
+        <label class="muted" style="font-size:12px; font-weight:600; margin-bottom:6px; display:block">Pick avatar colour</label>
+        <div id="colorOptions" style="display:flex; gap:8px; flex-wrap:wrap"></div>
+        <div style="margin-top:10px; display:flex; align-items:center; gap:10px">
+          <label class="muted" style="font-size:12px; font-weight:600; margin:0">or upload a photo</label>
+          <label class="btn" style="font-size:12px; padding:6px 14px; cursor:pointer; margin:0">
+            Choose file
+            <input type="file" id="avatarUpload" accept="image/*" style="display:none">
+          </label>
+          <button id="removeAvatar" class="btn hidden" style="font-size:12px; padding:6px 14px; background:#fef2f2; color:#d85b47; border-color:#d85b47">Remove</button>
+        </div>
+      </div>
+
+      <div style="margin-top:20px; padding-top:20px; border-top:1px solid var(--border)">
+        <label class="muted" style="margin-bottom:4px; display:block">Preferences</label>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:8px">
+          <div>
+            <label class="muted" style="font-size:12px">Default currency</label>
+            <div class="custom-select" id="acctCurrencyWrap" style="width:100%">
+              <button type="button" class="select-trigger" id="acctCurrencyTrigger">A$ AUD</button>
+              <div class="select-dropdown hidden" id="acctCurrencyDropdown">
+                <div class="select-option selected" data-value="AUD">A$ AUD</div>
+                <div class="select-option" data-value="USD">$ USD</div>
+                <div class="select-option" data-value="EUR">&#8364; EUR</div>
+                <div class="select-option" data-value="GBP">&#163; GBP</div>
+                <div class="select-option" data-value="JPY">&#165; JPY</div>
+                <div class="select-option" data-value="NZD">NZ$ NZD</div>
+                <div class="select-option" data-value="CAD">C$ CAD</div>
+                <div class="select-option" data-value="SGD">S$ SGD</div>
+                <div class="select-option" data-value="THB">&#3647; THB</div>
+                <div class="select-option" data-value="IDR">Rp IDR</div>
+              </div>
+              <input type="hidden" id="accountCurrency" value="AUD">
+            </div>
+          </div>
+          <div>
+            <label class="muted" style="font-size:12px">Default budget (pp)</label>
+            <input id="accountBudget" type="number" placeholder="e.g. 2000" min="0" style="width:100%">
+          </div>
+        </div>
+        <div style="margin-top:12px">
+          <label class="muted" style="font-size:12px">Timezone</label>
+          <div class="custom-select" id="acctTimezoneWrap" style="width:100%">
+            <button type="button" class="select-trigger" id="acctTimezoneTrigger">Auto (browser)</button>
+            <div class="select-dropdown hidden" id="acctTimezoneDropdown">
+              <div class="select-option selected" data-value="">Auto (browser)</div>
+              <div class="select-option" data-value="Australia/Sydney">Australia/Sydney (AEST)</div>
+              <div class="select-option" data-value="Australia/Melbourne">Australia/Melbourne (AEST)</div>
+              <div class="select-option" data-value="Australia/Brisbane">Australia/Brisbane (AEST)</div>
+              <div class="select-option" data-value="Australia/Perth">Australia/Perth (AWST)</div>
+              <div class="select-option" data-value="Pacific/Auckland">New Zealand (NZST)</div>
+              <div class="select-option" data-value="Asia/Tokyo">Tokyo (JST)</div>
+              <div class="select-option" data-value="Asia/Singapore">Singapore (SGT)</div>
+              <div class="select-option" data-value="Asia/Bangkok">Bangkok (ICT)</div>
+              <div class="select-option" data-value="Europe/London">London (GMT/BST)</div>
+              <div class="select-option" data-value="Europe/Paris">Paris (CET)</div>
+              <div class="select-option" data-value="America/New_York">New York (EST)</div>
+              <div class="select-option" data-value="America/Los_Angeles">Los Angeles (PST)</div>
+            </div>
+            <input type="hidden" id="accountTimezone" value="">
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top:20px; padding-top:20px; border-top:1px solid var(--border)">
+        <div style="display:flex; justify-content:space-between; align-items:center">
+          <div>
+            <b style="font-size:14px">AI Provider</b>
+            <p class="muted" style="margin:4px 0 0; font-size:12px" id="aiProviderDesc">Switch between AI models.</p>
+          </div>
+          <div id="aiToggle" style="display:flex; border-radius:10px; overflow:hidden; border:1.5px solid var(--border)">
+            <button id="aiGemini" class="ai-toggle-btn active" data-provider="gemini" style="padding:6px 14px; font-size:12px; font-weight:600; border:0; cursor:pointer; transition:all 0.2s">Gemini</button>
+            <button id="aiGroq" class="ai-toggle-btn" data-provider="groq" style="padding:6px 14px; font-size:12px; font-weight:600; border:0; cursor:pointer; transition:all 0.2s">Groq</button>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top:20px; padding-top:20px; border-top:1px solid var(--border)">
+        <div style="display:flex; justify-content:space-between; align-items:center">
+          <div>
+            <b style="font-size:14px">Appearance</b>
+            <p class="muted" style="margin:4px 0 0; font-size:12px">Switch between light and dark mode.</p>
+          </div>
+          <div id="themeToggle" style="display:flex; border-radius:10px; overflow:hidden; border:1.5px solid var(--border)">
+            <button id="themeLight" class="ai-toggle-btn active" data-theme="light" style="padding:6px 14px; font-size:12px; font-weight:600; border:0; cursor:pointer; transition:all 0.2s">Light</button>
+            <button id="themeDark" class="ai-toggle-btn" data-theme="dark" style="padding:6px 14px; font-size:12px; font-weight:600; border:0; cursor:pointer; transition:all 0.2s">Dark</button>
+          </div>
+        </div>
+      </div>
 
       <div style="margin-top:20px; padding-top:20px; border-top:1px solid var(--border)">
         <div style="display:flex; justify-content:space-between; align-items:center">
@@ -130,7 +225,10 @@
           <button id="changePwBtn" class="btn" style="font-size:13px; padding:8px 16px">Change password</button>
         </div>
       </div>
-      <div style="margin-top:30px; padding-top:20px; border-top:1px solid var(--border)">
+
+      <div id="memberSince" class="muted" style="margin-top:20px; padding-top:16px; border-top:1px solid var(--border); font-size:12px; text-align:center"></div>
+
+      <div style="margin-top:16px; padding-top:20px; border-top:1px solid var(--border)">
         <p class="muted" style="margin-bottom:10px">Danger zone</p>
         <button id="deleteAccount" class="btn wide" style="background:#fef2f2; color:#d85b47; border-color:#d85b47">Delete my account</button>
       </div>
@@ -199,11 +297,16 @@
         <div class="custom-select" id="currencyWrap">
           <button type="button" class="select-trigger" id="currencyTrigger">A$ AUD</button>
           <div class="select-dropdown hidden" id="currencyDropdown">
+            <div class="select-option selected" data-value="A$">A$ AUD</div>
             <div class="select-option" data-value="$">$ USD</div>
             <div class="select-option" data-value="€">€ EUR</div>
             <div class="select-option" data-value="£">£ GBP</div>
             <div class="select-option" data-value="¥">¥ JPY</div>
-            <div class="select-option selected" data-value="A$">A$ AUD</div>
+            <div class="select-option" data-value="NZ$">NZ$ NZD</div>
+            <div class="select-option" data-value="C$">C$ CAD</div>
+            <div class="select-option" data-value="S$">S$ SGD</div>
+            <div class="select-option" data-value="฿">฿ THB</div>
+            <div class="select-option" data-value="Rp">Rp IDR</div>
           </div>
           <input type="hidden" id="currency" value="A$">
         </div>
@@ -252,11 +355,16 @@
         <div class="custom-select" id="editCurrencyWrap">
           <button type="button" class="select-trigger" id="editCurrencyTrigger">A$ AUD</button>
           <div class="select-dropdown hidden" id="editCurrencyDropdown">
+            <div class="select-option selected" data-value="A$">A$ AUD</div>
             <div class="select-option" data-value="$">$ USD</div>
             <div class="select-option" data-value="€">€ EUR</div>
             <div class="select-option" data-value="£">£ GBP</div>
             <div class="select-option" data-value="¥">¥ JPY</div>
-            <div class="select-option selected" data-value="A$">A$ AUD</div>
+            <div class="select-option" data-value="NZ$">NZ$ NZD</div>
+            <div class="select-option" data-value="C$">C$ CAD</div>
+            <div class="select-option" data-value="S$">S$ SGD</div>
+            <div class="select-option" data-value="฿">฿ THB</div>
+            <div class="select-option" data-value="Rp">Rp IDR</div>
           </div>
           <input type="hidden" id="editCurrency" value="A$">
         </div>
@@ -334,6 +442,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.min.js"></script>
-  <script src="app.js?v=23"></script>
+  <script src="app.js?v=27"></script>
 </body>
 </html>

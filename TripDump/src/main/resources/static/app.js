@@ -292,7 +292,7 @@ if ($('backToLogin')) {
 }
 
 async function enterApp() {
-    $('profile').textContent = initials(currentUser.name);
+    updateHeaderAvatar();
     $('auth').classList.add('hidden');
     $('app').classList.remove('hidden');
     hideVerifyScreen();
@@ -395,14 +395,147 @@ if ($('logout')) {
 }
 
 // --- Account Settings ---
+const AVATAR_COLORS = ['#ff6e4a','#e8574a','#9b59b6','#3498db','#1abc9c','#2ecc71','#f39c12','#e67e22','#95a5a6','#34495e'];
+
+function updateAvatarPreview() {
+    const el = $('avatarPreview');
+    if (!el || !currentUser) return;
+    const color = currentUser.avatarColor || '#ff6e4a';
+    if (currentUser.profilePicture) {
+        el.style.background = `url(${currentUser.profilePicture}) center/cover`;
+        el.textContent = '';
+    } else {
+        el.style.background = color;
+        el.textContent = initials(currentUser.name);
+    }
+    if ($('removeAvatar')) $('removeAvatar').classList.toggle('hidden', !currentUser.profilePicture);
+}
+
+function updateHeaderAvatar() {
+    const p = $('profile');
+    if (!p || !currentUser) return;
+    if (currentUser.profilePicture) {
+        p.style.background = `url(${currentUser.profilePicture}) center/cover`;
+        p.textContent = '';
+    } else {
+        p.style.background = currentUser.avatarColor || '';
+        p.textContent = initials(currentUser.name);
+    }
+}
+
+function renderColorPicker() {
+    const container = $('colorOptions');
+    if (!container) return;
+    container.innerHTML = AVATAR_COLORS.map(c => {
+        const sel = (currentUser.avatarColor || '#ff6e4a') === c ? ' selected' : '';
+        return `<div class="color-swatch${sel}" data-color="${c}" style="background:${c}"></div>`;
+    }).join('');
+    container.querySelectorAll('.color-swatch').forEach(s => {
+        s.onclick = async () => {
+            container.querySelectorAll('.color-swatch').forEach(x => x.classList.remove('selected'));
+            s.classList.add('selected');
+            try {
+                currentUser = await api('/api/auth/account', { method: 'PUT', body: JSON.stringify({ avatarColor: s.dataset.color, profilePicture: '' }) });
+                updateAvatarPreview();
+                updateHeaderAvatar();
+                say('Avatar colour updated');
+            } catch (e) { say(e.message); }
+        };
+    });
+}
+
+function populateAccountModal() {
+    $('accountName').value = currentUser.name;
+    $('accountEmail').value = currentUser.email;
+    if ($('accountCurrency')) {
+        const cur = currentUser.defaultCurrency || 'AUD';
+        $('accountCurrency').value = cur;
+        const curOpt = document.querySelector('#acctCurrencyDropdown .select-option[data-value="' + cur + '"]');
+        if (curOpt && $('acctCurrencyTrigger')) {
+            $('acctCurrencyTrigger').textContent = curOpt.textContent;
+            document.querySelectorAll('#acctCurrencyDropdown .select-option').forEach(o => o.classList.toggle('selected', o.dataset.value === cur));
+        }
+    }
+    if ($('accountBudget')) $('accountBudget').value = currentUser.defaultBudget || '';
+    if ($('accountTimezone')) {
+        const tz = currentUser.timezone || '';
+        $('accountTimezone').value = tz;
+        const tzOpt = document.querySelector('#acctTimezoneDropdown .select-option[data-value="' + tz + '"]');
+        if (tzOpt && $('acctTimezoneTrigger')) {
+            $('acctTimezoneTrigger').textContent = tzOpt.textContent;
+            document.querySelectorAll('#acctTimezoneDropdown .select-option').forEach(o => o.classList.toggle('selected', o.dataset.value === tz));
+        }
+    }
+    updateAvatarPreview();
+    renderColorPicker();
+    if ($('memberSince') && currentUser.createdAt) {
+        const d = new Date(currentUser.createdAt);
+        $('memberSince').textContent = 'Member since ' + d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    }
+    loadAiProviderStatus();
+}
+
+async function loadAiProviderStatus() {
+    try {
+        const status = await api('/api/trips/ai/status');
+        document.querySelectorAll('#aiToggle .ai-toggle-btn').forEach(b => {
+            b.classList.toggle('active', b.dataset.provider === status.provider);
+        });
+        if ($('aiProviderDesc')) {
+            const name = status.provider === 'groq' ? 'Groq' : 'Gemini';
+            $('aiProviderDesc').textContent = 'Currently using ' + name + '.';
+        }
+        if ($('aiGemini')) $('aiGemini').disabled = !status.geminiAvailable;
+        if ($('aiGroq')) $('aiGroq').disabled = !status.groqAvailable;
+        if ($('aiGemini') && !status.geminiAvailable) $('aiGemini').style.opacity = '0.4';
+        if ($('aiGroq') && !status.groqAvailable) $('aiGroq').style.opacity = '0.4';
+    } catch (e) { /* ignore */ }
+}
+
 if ($('accountBtn')) {
     $('accountBtn').onclick = () => {
-        $('accountName').value = currentUser.name;
-        $('accountEmail').value = currentUser.email;
+        populateAccountModal();
         $('accountModal').classList.remove('hidden'); $('menu').classList.add('hidden');
     };
 }
 if ($('accountClose')) $('accountClose').onclick = () => $('accountModal').classList.add('hidden');
+
+if ($('avatarPreview')) {
+    $('avatarPreview').onclick = () => {
+        $('avatarColorPicker').classList.toggle('hidden');
+    };
+}
+
+if ($('avatarUpload')) {
+    $('avatarUpload').onchange = async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const formData = new FormData();
+        formData.append('file', file);
+        try {
+            const res = await fetch('/api/upload', { method: 'POST', body: formData });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || 'Upload failed');
+            currentUser = await api('/api/auth/account', { method: 'PUT', body: JSON.stringify({ profilePicture: data.url }) });
+            updateAvatarPreview();
+            updateHeaderAvatar();
+            say('Profile picture updated');
+        } catch (err) { say(err.message); }
+        e.target.value = '';
+    };
+}
+
+if ($('removeAvatar')) {
+    $('removeAvatar').onclick = async () => {
+        try {
+            currentUser = await api('/api/auth/account', { method: 'PUT', body: JSON.stringify({ profilePicture: '' }) });
+            updateAvatarPreview();
+            updateHeaderAvatar();
+            say('Profile picture removed');
+        } catch (e) { say(e.message); }
+    };
+}
+
 async function saveAccountData() {
     const name = $('accountName').value.trim();
     const email = $('accountEmail').value.trim();
@@ -410,12 +543,83 @@ async function saveAccountData() {
     if (name === currentUser.name && email === currentUser.email) return;
     try {
         currentUser = await api('/api/auth/account', { method: 'PUT', body: JSON.stringify({ name, email }) });
-        $('profile').textContent = initials(currentUser.name);
+        updateHeaderAvatar();
+        updateAvatarPreview();
         say('Account updated');
     } catch (e) { say(e.message); }
 }
 if ($('accountName')) $('accountName').onchange = saveAccountData;
 if ($('accountEmail')) $('accountEmail').onchange = saveAccountData;
+
+function setupSettingsDropdown(triggerId, dropdownId, hiddenId, field, labelMap) {
+    const trigger = $(triggerId), dropdown = $(dropdownId), hidden = $(hiddenId);
+    if (!trigger || !dropdown) return;
+    trigger.onclick = (e) => { e.stopPropagation(); dropdown.classList.toggle('hidden'); };
+    dropdown.querySelectorAll('.select-option').forEach(opt => {
+        opt.onclick = async () => {
+            const val = opt.dataset.value;
+            hidden.value = val;
+            trigger.textContent = opt.textContent;
+            dropdown.querySelectorAll('.select-option').forEach(o => o.classList.remove('selected'));
+            opt.classList.add('selected');
+            dropdown.classList.add('hidden');
+            try {
+                currentUser = await api('/api/auth/account', { method: 'PUT', body: JSON.stringify({ [field]: val }) });
+                say(labelMap + ' updated');
+            } catch (e) { say(e.message); }
+        };
+    });
+}
+setupSettingsDropdown('acctCurrencyTrigger', 'acctCurrencyDropdown', 'accountCurrency', 'defaultCurrency', 'Default currency');
+setupSettingsDropdown('acctTimezoneTrigger', 'acctTimezoneDropdown', 'accountTimezone', 'timezone', 'Timezone');
+
+document.addEventListener('click', (e) => {
+    ['acctCurrencyDropdown', 'acctTimezoneDropdown'].forEach(id => {
+        const dd = $(id);
+        if (dd && !e.target.closest('.custom-select')) dd.classList.add('hidden');
+    });
+});
+
+if ($('accountBudget')) {
+    $('accountBudget').onchange = async () => {
+        try {
+            currentUser = await api('/api/auth/account', { method: 'PUT', body: JSON.stringify({ defaultBudget: parseInt($('accountBudget').value) || 0 }) });
+            say('Default budget updated');
+        } catch (e) { say(e.message); }
+    };
+}
+
+document.querySelectorAll('#aiToggle .ai-toggle-btn').forEach(btn => {
+    btn.onclick = async () => {
+        if (btn.disabled) return;
+        try {
+            const res = await api('/api/trips/ai/provider', { method: 'PUT', body: JSON.stringify({ provider: btn.dataset.provider }) });
+            document.querySelectorAll('#aiToggle .ai-toggle-btn').forEach(b => b.classList.toggle('active', b.dataset.provider === res.provider));
+            const name = res.provider === 'groq' ? 'Groq' : 'Gemini';
+            if ($('aiProviderDesc')) $('aiProviderDesc').textContent = 'Currently using ' + name + '.';
+            say('Switched to ' + name);
+        } catch (e) { say(e.message); }
+    };
+});
+
+// --- Dark Mode ---
+function applyTheme(theme) {
+    if (theme === 'dark') {
+        document.documentElement.setAttribute('data-theme', 'dark');
+    } else {
+        document.documentElement.removeAttribute('data-theme');
+    }
+    document.querySelectorAll('#themeToggle .ai-toggle-btn').forEach(b => b.classList.toggle('active', b.dataset.theme === theme));
+    try { localStorage.setItem('theme', theme); } catch(e) {}
+}
+(function() {
+    let saved = 'light';
+    try { saved = localStorage.getItem('theme') || 'light'; } catch(e) {}
+    applyTheme(saved);
+})();
+document.querySelectorAll('#themeToggle .ai-toggle-btn').forEach(btn => {
+    btn.onclick = () => applyTheme(btn.dataset.theme);
+});
 
 // --- Change Password Flow ---
 if ($('changePwBtn')) {
@@ -661,7 +865,7 @@ function showAiResults(stops) {
     };
 
     area.innerHTML = `<p class="muted" style="font-size:12px;font-weight:600;margin-bottom:8px">GENERATED ${stops.length} EVENT${stops.length !== 1 ? 'S' : ''}${totalCost > 0 ? ` · Est. ${sym}${Math.round(totalCost)}/pp total` : ''}</p>` +
-        stops.map(s => `<div style="background:#fff;border:1.5px solid ${s.locationWarning ? '#fbbf24' : 'var(--border)'};border-radius:12px;padding:12px 14px">
+        stops.map(s => `<div style="background:var(--card);border:1.5px solid ${s.locationWarning ? '#fbbf24' : 'var(--border)'};border-radius:12px;padding:12px 14px">
             <div style="display:flex;align-items:center;gap:10px">
                 <span class="${catClass(s.category)}" style="font-size:11px;padding:4px 8px;border-radius:8px;font-weight:700">${catLabel(s.category)}</span>
                 <div style="flex:1;min-width:0">
@@ -1549,13 +1753,32 @@ function renderMap(c) {
     const dayCount = getTripDayCount();
     const city = tripDetail.trip.city || '';
 
+    let mapDaySelectorHtml;
+    if (dayCount >= 8) {
+        mapDaySelectorHtml = `
+          <div class="day-dropdown-wrap" style="margin-bottom:16px">
+            <button class="day-dropdown-trigger" id="mapDayDropTrigger">Day 1 of ${dayCount}</button>
+            <div class="day-dropdown-list hidden" id="mapDayDropList">
+              ${Array.from({length: dayCount}, (_, i) => i + 1).map(d => {
+                  const dayStops = stops.filter(s => s.dayNumber === d);
+                  const label = dayStops.length ? `Day ${d} · ${dayStops.length} activities` : `Day ${d} · No activities`;
+                  return `<button class="${d === 1 ? 'active' : ''}" data-day="${d}">${label}</button>`;
+              }).join('')}
+              <button data-day="all">All Days</button>
+            </div>
+          </div>`;
+    } else {
+        mapDaySelectorHtml = `
+          <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px">
+            ${Array.from({length: dayCount}, (_, i) => i + 1).map(d =>
+                `<button class="map-day-btn btn ${d === 1 ? 'primary' : ''}" data-day="${d}" style="padding:8px 20px;font-size:13px;border-radius:10px">Day ${d}</button>`
+            ).join('')}
+            <button class="map-day-btn btn" data-day="all" style="padding:8px 20px;font-size:13px;border-radius:10px">All Days</button>
+          </div>`;
+    }
+
     c.innerHTML = `
-      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px">
-        ${Array.from({length: dayCount}, (_, i) => i + 1).map(d =>
-            `<button class="map-day-btn btn ${d === 1 ? 'primary' : ''}" data-day="${d}" style="padding:8px 20px;font-size:13px;border-radius:10px">Day ${d}</button>`
-        ).join('')}
-        <button class="map-day-btn btn" data-day="all" style="padding:8px 20px;font-size:13px;border-radius:10px">All Days</button>
-      </div>
+      ${mapDaySelectorHtml}
       <div id="mapContainer" style="height:500px;border-radius:16px;overflow:hidden;border:1.5px solid var(--border);margin-bottom:16px"></div>
       <div id="mapLegend" style="display:flex;flex-wrap:wrap;gap:16px;margin-bottom:16px;font-size:12px">
         <span style="display:inline-flex;align-items:center;gap:5px"><span style="width:10px;height:10px;border-radius:50%;background:#2e7d32"></span>Activity</span>
@@ -1578,10 +1801,17 @@ function renderMap(c) {
 
     async function showDay(day) {
         activeDay = day;
-        document.querySelectorAll('.map-day-btn').forEach(b => {
-            const d = b.dataset.day;
-            b.classList.toggle('primary', d === String(day) || d === day);
-        });
+        if ($('mapDayDropTrigger')) {
+            $('mapDayDropTrigger').textContent = day === 'all' ? 'All Days' : `Day ${day} of ${dayCount}`;
+            document.querySelectorAll('#mapDayDropList button').forEach(b => {
+                b.classList.toggle('active', b.dataset.day === String(day));
+            });
+        } else {
+            document.querySelectorAll('.map-day-btn').forEach(b => {
+                const d = b.dataset.day;
+                b.classList.toggle('primary', d === String(day) || d === day);
+            });
+        }
 
         mapInstance.eachLayer(l => { if (l instanceof L.Marker || l instanceof L.Polyline) mapInstance.removeLayer(l); });
 
@@ -1657,9 +1887,30 @@ function renderMap(c) {
         }
     }
 
-    document.querySelectorAll('.map-day-btn').forEach(b => {
-        b.onclick = () => showDay(b.dataset.day === 'all' ? 'all' : parseInt(b.dataset.day));
-    });
+    if ($('mapDayDropTrigger')) {
+        $('mapDayDropTrigger').onclick = (e) => {
+            e.stopPropagation();
+            $('mapDayDropList').classList.toggle('hidden');
+        };
+        document.querySelectorAll('#mapDayDropList button').forEach(b => b.onclick = () => {
+            const day = b.dataset.day === 'all' ? 'all' : parseInt(b.dataset.day);
+            $('mapDayDropTrigger').textContent = day === 'all' ? 'All Days' : `Day ${day} of ${dayCount}`;
+            document.querySelectorAll('#mapDayDropList button').forEach(x => x.classList.remove('active'));
+            b.classList.add('active');
+            $('mapDayDropList').classList.add('hidden');
+            showDay(day);
+        });
+        document.addEventListener('click', function mapDropClose(e) {
+            if (!e.target.closest('.day-dropdown-wrap')) {
+                const list = $('mapDayDropList');
+                if (list) list.classList.add('hidden');
+            }
+        });
+    } else {
+        document.querySelectorAll('.map-day-btn').forEach(b => {
+            b.onclick = () => showDay(b.dataset.day === 'all' ? 'all' : parseInt(b.dataset.day));
+        });
+    }
 
     showDay(1).catch(e => console.error('showDay error:', e));
 }
@@ -2139,7 +2390,15 @@ async function renderBudget(c) {
 }
 
 // --- Create Trip ---
-function showModal() { $('modal').classList.remove('hidden'); }
+function showModal() {
+    if (currentUser) {
+        const sym = {AUD:'A$',USD:'$',EUR:'€',GBP:'£',JPY:'¥',NZD:'NZ$',CAD:'C$',SGD:'S$',THB:'฿',IDR:'Rp'}[currentUser.defaultCurrency] || 'A$';
+        if ($('currency')) $('currency').value = sym;
+        if ($('currencyTrigger')) $('currencyTrigger').textContent = sym + ' ' + (currentUser.defaultCurrency || 'AUD');
+        if ($('budget') && currentUser.defaultBudget) $('budget').value = currentUser.defaultBudget;
+    }
+    $('modal').classList.remove('hidden');
+}
 if ($('newTrip')) $('newTrip').onclick = showModal;
 if ($('topNew')) $('topNew').onclick = showModal;
 if ($('cancel')) $('cancel').onclick = () => $('modal').classList.add('hidden');

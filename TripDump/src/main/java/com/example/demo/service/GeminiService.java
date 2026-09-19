@@ -10,18 +10,115 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 
 @Service
 public class GeminiService {
 
     @Value("${gemini.api.key:}")
-    private String apiKey;
+    private String geminiApiKey;
+
+    @Value("${groq.api.key:}")
+    private String groqApiKey;
+
+    @Value("${ai.provider:gemini}")
+    private String defaultProvider;
+
+    private final AtomicReference<String> activeProvider = new AtomicReference<>();
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final HttpClient httpClient = HttpClient.newHttpClient();
 
     public boolean isAvailable() {
-        return apiKey != null && !apiKey.isBlank();
+        String provider = getProvider();
+        if ("groq".equals(provider)) {
+            return groqApiKey != null && !groqApiKey.isBlank();
+        }
+        return geminiApiKey != null && !geminiApiKey.isBlank();
+    }
+
+    public String getProvider() {
+        String override = activeProvider.get();
+        return override != null ? override : defaultProvider;
+    }
+
+    public void setProvider(String provider) {
+        if (!"gemini".equals(provider) && !"groq".equals(provider)) {
+            throw new IllegalArgumentException("Provider must be 'gemini' or 'groq'");
+        }
+        activeProvider.set(provider);
+    }
+
+    public boolean isGroqAvailable() {
+        return groqApiKey != null && !groqApiKey.isBlank();
+    }
+
+    public boolean isGeminiAvailable() {
+        return geminiApiKey != null && !geminiApiKey.isBlank();
+    }
+
+    private String callAi(String prompt) throws Exception {
+        String provider = getProvider();
+        if ("groq".equals(provider)) {
+            return callGroq(prompt);
+        }
+        return callGemini(prompt);
+    }
+
+    private String callGemini(String prompt) throws Exception {
+        String url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent?key=" + geminiApiKey;
+        String requestBody = objectMapper.writeValueAsString(new GeminiRequest(prompt));
+
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(requestBody))
+                .build();
+
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+
+        if (response.statusCode() == 503) {
+            throw new GeminiOverloadedException("AI is experiencing high demand right now. Please try again in a moment.");
+        }
+        if (response.statusCode() != 200) {
+            System.err.println("Gemini API error " + response.statusCode() + ": " + response.body());
+            return null;
+        }
+
+        JsonNode root = objectMapper.readTree(response.body());
+        return root.at("/candidates/0/content/parts/0/text").asText("").strip();
+    }
+
+    private String callGroq(String prompt) throws Exception {
+        String url = "https://api.groq.com/openai/v1/chat/completions";
+
+        Map<String, Object> body = Map.of(
+            "model", "openai/gpt-oss-120b",
+            "messages", List.of(Map.of("role", "user", "content", prompt)),
+            "temperature", 0.7
+        );
+        String requestBody = objectMapper.writeValueAsString(body);
+
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .header("Content-Type", "application/json")
+                .header("Authorization", "Bearer " + groqApiKey)
+                .POST(HttpRequest.BodyPublishers.ofString(requestBody))
+                .build();
+
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+
+        if (response.statusCode() == 503 || response.statusCode() == 429) {
+            throw new GeminiOverloadedException("AI is experiencing high demand right now. Please try again in a moment.");
+        }
+        if (response.statusCode() != 200) {
+            System.err.println("Groq API error " + response.statusCode() + ": " + response.body());
+            return null;
+        }
+
+        JsonNode root = objectMapper.readTree(response.body());
+        return root.at("/choices/0/message/content").asText("").strip();
     }
 
     public String processInspiration(String type, String content, String metadata, String tripCity, String tripDates, String tripCurrency, String locationContext) {
@@ -98,32 +195,11 @@ public class GeminiService {
                         tripCurrency, tripCity, tripCurrency, tripCurrency);
 
         try {
-            String url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent?key=" + apiKey;
-            String requestBody = objectMapper.writeValueAsString(new GeminiRequest(prompt));
-
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(url))
-                    .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(requestBody))
-                    .build();
-
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-
-            if (response.statusCode() == 503) {
-                throw new GeminiOverloadedException("Gemini AI is experiencing high demand right now. Please try again in a moment.");
-            }
-            if (response.statusCode() != 200) {
-                System.err.println("Gemini processInspiration error " + response.statusCode() + ": " + response.body());
-                return null;
-            }
-
-            JsonNode root = objectMapper.readTree(response.body());
-            String text = root.at("/candidates/0/content/parts/0/text").asText("");
-            return text.strip();
+            return callAi(prompt);
         } catch (GeminiOverloadedException e) {
             throw e;
         } catch (Exception e) {
-            System.err.println("Gemini processInspiration failed: " + e.getMessage());
+            System.err.println("AI processInspiration failed: " + e.getMessage());
             return null;
         }
     }
@@ -170,33 +246,11 @@ public class GeminiService {
                 city, dates, dayCount, dayCount, budget, groupSize, locationBlock, inspirationList, dayCount, cur, dayCount, dayCount);
 
         try {
-            String url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent?key=" + apiKey;
-
-            String requestBody = objectMapper.writeValueAsString(new GeminiRequest(prompt));
-
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(url))
-                    .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(requestBody))
-                    .build();
-
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-
-            if (response.statusCode() == 503) {
-                throw new GeminiOverloadedException("Gemini AI is experiencing high demand right now. Please try again in a moment.");
-            }
-            if (response.statusCode() != 200) {
-                System.err.println("Gemini API error " + response.statusCode() + ": " + response.body());
-                return null;
-            }
-
-            JsonNode root = objectMapper.readTree(response.body());
-            String text = root.at("/candidates/0/content/parts/0/text").asText("");
-            return text.strip();
+            return callAi(prompt);
         } catch (GeminiOverloadedException e) {
             throw e;
         } catch (Exception e) {
-            System.err.println("Gemini API call failed: " + e.getMessage());
+            System.err.println("AI generateItinerary failed: " + e.getMessage());
             return null;
         }
     }
@@ -248,32 +302,11 @@ public class GeminiService {
                 city, dates, dayCount, dayCount, budget, groupSize, locationBlock, existingActivities, inspirationList, dayCount, cur, dayCount);
 
         try {
-            String url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent?key=" + apiKey;
-            String requestBody = objectMapper.writeValueAsString(new GeminiRequest(prompt));
-
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(url))
-                    .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(requestBody))
-                    .build();
-
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-
-            if (response.statusCode() == 503) {
-                throw new GeminiOverloadedException("Gemini AI is experiencing high demand right now. Please try again in a moment.");
-            }
-            if (response.statusCode() != 200) {
-                System.err.println("Gemini gap-fill API error " + response.statusCode() + ": " + response.body());
-                return null;
-            }
-
-            JsonNode root = objectMapper.readTree(response.body());
-            String text = root.at("/candidates/0/content/parts/0/text").asText("");
-            return text.strip();
+            return callAi(prompt);
         } catch (GeminiOverloadedException e) {
             throw e;
         } catch (Exception e) {
-            System.err.println("Gemini gap-fill API call failed: " + e.getMessage());
+            System.err.println("AI generateItineraryAroundExisting failed: " + e.getMessage());
             return null;
         }
     }
@@ -322,32 +355,11 @@ public class GeminiService {
                 dayNumber, city, locationBlock, dayNumber, existingStopsDesc, dedupeBlock, hintBlock, cur);
 
         try {
-            String url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent?key=" + apiKey;
-            String requestBody = objectMapper.writeValueAsString(new GeminiRequest(prompt));
-
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(url))
-                    .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(requestBody))
-                    .build();
-
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-
-            if (response.statusCode() == 503) {
-                throw new GeminiOverloadedException("Gemini AI is experiencing high demand right now. Please try again in a moment.");
-            }
-            if (response.statusCode() != 200) {
-                System.err.println("Gemini fill-day error " + response.statusCode() + ": " + response.body());
-                return null;
-            }
-
-            JsonNode root = objectMapper.readTree(response.body());
-            String text = root.at("/candidates/0/content/parts/0/text").asText("");
-            return text.strip();
+            return callAi(prompt);
         } catch (GeminiOverloadedException e) {
             throw e;
         } catch (Exception e) {
-            System.err.println("Gemini fill-day failed: " + e.getMessage());
+            System.err.println("AI fillDayGaps failed: " + e.getMessage());
             return null;
         }
     }

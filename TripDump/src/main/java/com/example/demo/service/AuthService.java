@@ -115,6 +115,21 @@ public class AuthService {
             validatePassword(request.getPassword());
             user.setPassword(passwordEncoder.encode(request.getPassword()));
         }
+        if (request.getDefaultCurrency() != null) {
+            user.setDefaultCurrency(request.getDefaultCurrency());
+        }
+        if (request.getAvatarColor() != null) {
+            user.setAvatarColor(request.getAvatarColor());
+        }
+        if (request.getProfilePicture() != null) {
+            user.setProfilePicture(request.getProfilePicture().isBlank() ? null : request.getProfilePicture());
+        }
+        if (request.getTimezone() != null) {
+            user.setTimezone(request.getTimezone());
+        }
+        if (request.getDefaultBudget() != null) {
+            user.setDefaultBudget(request.getDefaultBudget() <= 0 ? null : request.getDefaultBudget());
+        }
         return userRepository.save(user);
     }
 

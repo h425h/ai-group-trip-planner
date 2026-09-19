@@ -35,5 +35,19 @@ public class User {
     private String verificationToken;
 
     @Builder.Default
+    @Column(length = 10)
+    private String defaultCurrency = "AUD";
+
+    @Column(length = 7)
+    private String avatarColor;
+
+    private String profilePicture;
+
+    @Column(length = 64)
+    private String timezone;
+
+    private Integer defaultBudget;
+
+    @Builder.Default
     private LocalDateTime createdAt = LocalDateTime.now();
 }
