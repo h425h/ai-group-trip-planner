@@ -1,7 +1,6 @@
 package com.example.demo.service;
 
-import com.example.demo.dto.CreateTripRequest;
-import com.example.demo.dto.TripDetailResponse;
+import com.example.demo.dto.*;
 import com.example.demo.model.*;
 import com.example.demo.repository.*;
 import tools.jackson.core.type.TypeReference;
@@ -13,8 +12,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 @Service
 @RequiredArgsConstructor
@@ -41,8 +39,8 @@ public class TripService {
     private final VoteRepository voteRepository;
     private final ExpenseRepository expenseRepository;
     private final ExpenseShareRepository expenseShareRepository;
-    private final com.example.demo.repository.ChatMessageRepository chatMessageRepository;
-    private final com.example.demo.repository.TripLegRepository tripLegRepository;
+    private final ChatMessageRepository chatMessageRepository;
+    private final TripLegRepository tripLegRepository;
     private final GeminiService geminiService;
     private final ObjectMapper objectMapper;
 
@@ -148,7 +146,7 @@ public class TripService {
     }
 
     @Transactional
-    public Trip editTrip(Long tripId, String city, String title, String dates, String budget, String status, String imageUrl, String startDate, String endDate, String country, List<com.example.demo.dto.CreateTripRequest.LegInput> legs) {
+    public Trip editTrip(Long tripId, String city, String title, String dates, String budget, String status, String imageUrl, String startDate, String endDate, String country, List<CreateTripRequest.LegInput> legs) {
         Trip trip = tripRepository.findById(tripId)
                 .orElseThrow(() -> new IllegalArgumentException("Trip not found"));
         if (city != null && !city.isBlank()) trip.setCity(city);
@@ -175,9 +173,9 @@ public class TripService {
 
         if (trip.getRawStartDate() != null && trip.getRawEndDate() != null) {
             try {
-                java.time.LocalDate start = java.time.LocalDate.parse(trip.getRawStartDate());
-                java.time.LocalDate end = java.time.LocalDate.parse(trip.getRawEndDate());
-                long days = java.time.temporal.ChronoUnit.DAYS.between(start, end) + 1;
+                LocalDate start = LocalDate.parse(trip.getRawStartDate());
+                LocalDate end = LocalDate.parse(trip.getRawEndDate());
+                long days = ChronoUnit.DAYS.between(start, end) + 1;
                 if (days > 0) {
                     List<ItineraryStop> stops = itineraryStopRepository.findByTripIdOrderByDayNumberAscOrderIndexAsc(tripId);
                     for (ItineraryStop s : stops) {
@@ -201,6 +199,7 @@ public class TripService {
         Inspiration insp = inspirationRepository.findById(inspId)
                 .orElseThrow(() -> new IllegalArgumentException("Inspiration not found"));
         if (!insp.getTrip().getId().equals(tripId)) throw new IllegalArgumentException("Inspiration not in this trip");
+        itineraryStopRepository.clearInspirationReference(inspId);
         inspirationRepository.delete(insp);
     }
 
@@ -215,8 +214,8 @@ public class TripService {
 
         String endTime = null;
         if (time != null && duration != null) {
-            java.time.LocalTime start = java.time.LocalTime.parse(time, java.time.format.DateTimeFormatter.ofPattern("HH:mm"));
-            endTime = start.plusMinutes(duration).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"));
+            LocalTime start = LocalTime.parse(time, DateTimeFormatter.ofPattern("HH:mm"));
+            endTime = start.plusMinutes(duration).format(DateTimeFormatter.ofPattern("HH:mm"));
         }
 
         displaceConflictingAiFills(tripId, dayNumber, time, duration);
@@ -267,7 +266,7 @@ public class TripService {
                 .build();
         insp = inspirationRepository.save(insp);
 
-        java.util.List<Map<String, Object>> generatedStops = new java.util.ArrayList<>();
+        List<Map<String, Object>> generatedStops = new ArrayList<>();
 
         if (geminiService.isAvailable()) {
             try {
@@ -276,7 +275,7 @@ public class TripService {
                 String json = geminiService.processInspiration(type, content, metadata, trip.getCity(), trip.getDates(), currency, locationContext);
                 if (json != null) {
                     String cleaned = json.replaceAll("^```json\\s*", "").replaceAll("```\\s*$", "").strip();
-                    List<Map<String, Object>> items = objectMapper.readValue(cleaned, new tools.jackson.core.type.TypeReference<>() {});
+                    List<Map<String, Object>> items = objectMapper.readValue(cleaned, new TypeReference<>() {});
 
                     for (Map<String, Object> item : items) {
                         String time = (String) item.getOrDefault("time", "09:00");
@@ -326,7 +325,7 @@ public class TripService {
                                 .build();
                         ItineraryStop saved = itineraryStopRepository.save(stop);
 
-                        Map<String, Object> stopInfo = new java.util.HashMap<>();
+                        Map<String, Object> stopInfo = new HashMap<>();
                         stopInfo.put("id", saved.getId());
                         stopInfo.put("name", saved.getName());
                         stopInfo.put("category", saved.getCategory());
@@ -351,7 +350,7 @@ public class TripService {
                 System.err.println("Gemini overloaded: " + e.getMessage());
                 insp.setProcessingStatus("COMPLETE");
                 inspirationRepository.save(insp);
-                Map<String, Object> result = new java.util.HashMap<>();
+                Map<String, Object> result = new HashMap<>();
                 result.put("inspiration", insp);
                 result.put("generatedStops", generatedStops);
                 result.put("aiAvailable", geminiService.isAvailable());
@@ -367,7 +366,7 @@ public class TripService {
             inspirationRepository.save(insp);
         }
 
-        Map<String, Object> result = new java.util.HashMap<>();
+        Map<String, Object> result = new HashMap<>();
         result.put("inspiration", insp);
         result.put("generatedStops", generatedStops);
         result.put("aiAvailable", geminiService.isAvailable());
@@ -614,11 +613,16 @@ public class TripService {
     private String extractCurrency(String budget) {
         if (budget == null) return "USD";
         budget = budget.trim();
+        if (budget.startsWith("NZ$")) return "NZD";
         if (budget.startsWith("A$")) return "AUD";
+        if (budget.startsWith("C$")) return "CAD";
+        if (budget.startsWith("S$")) return "SGD";
+        if (budget.startsWith("Rp")) return "IDR";
         if (budget.startsWith("$")) return "USD";
         if (budget.startsWith("€")) return "EUR";
         if (budget.startsWith("£")) return "GBP";
         if (budget.startsWith("¥")) return "JPY";
+        if (budget.startsWith("฿")) return "THB";
         return "USD";
     }
 
@@ -692,5 +696,25 @@ public class TripService {
                 .invitedBy(inviter)
                 .build();
         return invitationRepository.save(inv);
+    }
+
+    @Transactional
+    public void reorderItinerary(Long tripId, List<Map<String, Object>> moves) {
+        for (Map<String, Object> move : moves) {
+            Long stopId = Long.parseLong(move.get("stopId").toString());
+            int dayNumber = Integer.parseInt(move.get("dayNumber").toString());
+            int orderIndex = Integer.parseInt(move.get("orderIndex").toString());
+            itineraryStopRepository.findById(stopId).ifPresent(stop -> {
+                stop.setDayNumber(dayNumber);
+                stop.setOrderIndex(orderIndex);
+                if (move.containsKey("time") && move.get("time") != null) {
+                    stop.setTime(move.get("time").toString());
+                }
+                if (move.containsKey("endTime") && move.get("endTime") != null) {
+                    stop.setEndTime(move.get("endTime").toString());
+                }
+                itineraryStopRepository.save(stop);
+            });
+        }
     }
 }

@@ -29,11 +29,13 @@ public class CalendarService {
             stops = itineraryStopRepository.findByTripIdOrderByDayNumberAscOrderIndexAsc(tripId);
         }
 
-        LocalDate baseDate = parseStartDate(trip.getDates());
+        LocalDate baseDate = trip.getRawStartDate() != null
+                ? LocalDate.parse(trip.getRawStartDate())
+                : parseStartDate(trip.getDates());
         StringBuilder sb = new StringBuilder();
         sb.append("BEGIN:VCALENDAR\r\n");
         sb.append("VERSION:2.0\r\n");
-        sb.append("PRODID:-//TripDump//Roamly//EN\r\n");
+        sb.append("PRODID:-//TripDump//TripDump//EN\r\n");
         sb.append("CALSCALE:GREGORIAN\r\n");
         sb.append("X-WR-CALNAME:").append(escape(trip.getTitle())).append("\r\n");
 

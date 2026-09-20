@@ -1,21 +1,21 @@
 package com.example.demo.controller;
 
-import com.example.demo.dto.AddInspirationRequest;
-import com.example.demo.dto.CreateTripRequest;
-import com.example.demo.dto.TripDetailResponse;
-import com.example.demo.dto.UpdateStopRequest;
+import com.example.demo.dto.*;
 import com.example.demo.model.*;
-import com.example.demo.repository.ChatMessageRepository;
+import com.example.demo.repository.*;
 import com.example.demo.service.*;
 import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import java.math.BigDecimal;
-import java.util.Arrays;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @RestController
 @RequestMapping("/api/trips")
@@ -28,10 +28,11 @@ public class TripController {
     private final MembershipService membershipService;
     private final CalendarService calendarService;
     private final GeminiService geminiService;
+    private final NotificationService notificationService;
     private final ChatMessageRepository chatMessageRepository;
-    private final com.example.demo.repository.UserRepository userRepository;
-    private final com.example.demo.repository.InvitationRepository invitationRepository;
-    private final com.example.demo.repository.TripMemberRepository tripMemberRepository;
+    private final UserRepository userRepository;
+    private final InvitationRepository invitationRepository;
+    private final TripMemberRepository tripMemberRepository;
 
     private Long getUserId(HttpSession session) {
         Long userId = (Long) session.getAttribute("userId");
@@ -86,13 +87,13 @@ public class TripController {
         try {
             getUserId(session);
             String country = body.get("country") != null ? body.get("country").toString() : null;
-            List<com.example.demo.dto.CreateTripRequest.LegInput> legs = null;
+            List<CreateTripRequest.LegInput> legs = null;
             Object legsObj = body.get("legs");
-            if (legsObj instanceof java.util.List<?> legList) {
-                legs = new java.util.ArrayList<>();
+            if (legsObj instanceof List<?> legList) {
+                legs = new ArrayList<>();
                 for (Object lo : legList) {
                     if (lo instanceof Map<?, ?> lm) {
-                        var leg = new com.example.demo.dto.CreateTripRequest.LegInput();
+                        var leg = new CreateTripRequest.LegInput();
                         leg.setCity(lm.get("city") != null ? lm.get("city").toString() : "");
                         leg.setStartDay(lm.get("startDay") != null ? Integer.parseInt(lm.get("startDay").toString()) : 1);
                         leg.setEndDay(lm.get("endDay") != null ? Integer.parseInt(lm.get("endDay").toString()) : 1);
@@ -454,7 +455,7 @@ public class TripController {
             assertNotViewer(id, userId);
             List<Long> splitAmong = null;
             Object splitObj = body.get("splitAmong");
-            if (splitObj instanceof java.util.List<?> list) {
+            if (splitObj instanceof List<?> list) {
                 splitAmong = list.stream().map(o -> Long.parseLong(o.toString())).toList();
             } else if (splitObj instanceof String s && !s.isBlank()) {
                 splitAmong = Arrays.stream(s.split(",")).map(String::trim).map(Long::parseLong).toList();
@@ -529,9 +530,9 @@ public class TripController {
         try {
             getUserId(session);
             List<ChatMessage> msgs = chatMessageRepository.findByTripIdOrderByCreatedAtAsc(id);
-            Map<Long, com.example.demo.model.User> userCache = new java.util.HashMap<>();
+            Map<Long, User> userCache = new HashMap<>();
             for (ChatMessage msg : msgs) {
-                com.example.demo.model.User sender = userCache.computeIfAbsent(msg.getSenderId(),
+                User sender = userCache.computeIfAbsent(msg.getSenderId(),
                         uid -> userRepository.findById(uid).orElse(null));
                 if (sender != null) {
                     msg.setSenderProfilePicture(sender.getProfilePicture());
@@ -552,7 +553,7 @@ public class TripController {
             if (content == null || content.isBlank()) {
                 return ResponseEntity.badRequest().body(Map.of("error", "Message cannot be empty"));
             }
-            com.example.demo.model.User user = userRepository.findById(userId)
+            User user = userRepository.findById(userId)
                     .orElseThrow(() -> new IllegalStateException("User not found"));
             Trip trip = tripService.getTripDetail(id, userId).getTrip();
             ChatMessage msg = ChatMessage.builder()
@@ -564,9 +565,96 @@ public class TripController {
             msg = chatMessageRepository.save(msg);
             msg.setSenderProfilePicture(user.getProfilePicture());
             msg.setSenderAvatarColor(user.getAvatarColor());
+
+            Matcher mentionMatcher = Pattern.compile("@(\\w[\\w ]*?)(?=\\s|$|[,;.!?])").matcher(content);
+            List<TripMember> members = tripMemberRepository.findByTripId(id);
+            Set<Long> notified = new HashSet<>();
+            while (mentionMatcher.find()) {
+                String mentioned = mentionMatcher.group(1).trim();
+                for (TripMember m : members) {
+                    if (m.getUser().getName().equalsIgnoreCase(mentioned) && !m.getUser().getId().equals(userId) && notified.add(m.getUser().getId())) {
+                        notificationService.notifyUser(m.getUser(), trip, "CHAT_MENTION",
+                                user.getName() + " mentioned you in " + trip.getCity() + " chat");
+                    }
+                }
+            }
+
             return ResponseEntity.ok(msg);
         } catch (IllegalStateException e) {
             return ResponseEntity.status(401).body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    // --- Itinerary Reorder ---
+
+    @PutMapping("/{id}/itinerary/reorder")
+    public ResponseEntity<?> reorderItinerary(@PathVariable Long id, @RequestBody List<Map<String, Object>> moves, HttpSession session) {
+        try {
+            Long userId = getUserId(session);
+            assertNotViewer(id, userId);
+            tripService.reorderItinerary(id, moves);
+            return ResponseEntity.ok(Map.of("message", "Reordered"));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(401).body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    // --- AI Travel Tips ---
+
+    @PostMapping("/{id}/travel-tips")
+    public ResponseEntity<?> getTravelTips(@PathVariable Long id, HttpSession session) {
+        try {
+            getUserId(session);
+            TripDetailResponse detail = tripService.getTripDetail(id, getUserId(session));
+            String tips = geminiService.generateTravelTips(detail.getTrip().getCity(), detail.getTrip().getCountry());
+            if (tips == null) return ResponseEntity.status(503).body(Map.of("error", "AI is not available"));
+            return ResponseEntity.ok(Map.of("tips", tips));
+        } catch (GeminiOverloadedException e) {
+            return ResponseEntity.status(503).body(Map.of("error", e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(401).body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    // --- Weather Forecast ---
+
+    @GetMapping("/{id}/weather")
+    public ResponseEntity<?> getWeather(@PathVariable Long id, HttpSession session) {
+        try {
+            getUserId(session);
+            TripDetailResponse detail = tripService.getTripDetail(id, getUserId(session));
+            Trip trip = detail.getTrip();
+            if (trip.getRawStartDate() == null || trip.getRawEndDate() == null) {
+                return ResponseEntity.ok(Map.of("available", false, "reason", "Set specific start and end dates to see weather forecasts"));
+            }
+            String geocodeUrl = "https://geocoding-api.open-meteo.com/v1/search?name=" +
+                    java.net.URLEncoder.encode(trip.getCity(), java.nio.charset.StandardCharsets.UTF_8) + "&count=1";
+            HttpClient client = HttpClient.newHttpClient();
+            HttpResponse<String> geoRes = client.send(
+                    HttpRequest.newBuilder().uri(URI.create(geocodeUrl)).GET().build(),
+                    HttpResponse.BodyHandlers.ofString());
+            tools.jackson.databind.ObjectMapper om = new tools.jackson.databind.ObjectMapper();
+            tools.jackson.databind.JsonNode geoJson = om.readTree(geoRes.body());
+            tools.jackson.databind.JsonNode results = geoJson.get("results");
+            if (results == null || results.isEmpty()) {
+                return ResponseEntity.ok(Map.of("available", false, "reason", "Could not find location"));
+            }
+            double lat = results.get(0).get("latitude").doubleValue();
+            double lon = results.get(0).get("longitude").doubleValue();
+            String weatherUrl = "https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon +
+                    "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weathercode" +
+                    "&start_date=" + trip.getRawStartDate() + "&end_date=" + trip.getRawEndDate() +
+                    "&timezone=auto";
+            HttpResponse<String> wxRes = client.send(
+                    HttpRequest.newBuilder().uri(URI.create(weatherUrl)).GET().build(),
+                    HttpResponse.BodyHandlers.ofString());
+            Map<String, Object> weatherData = om.readValue(wxRes.body(), new tools.jackson.core.type.TypeReference<Map<String, Object>>() {});
+            weatherData.put("available", true);
+            return ResponseEntity.ok(weatherData);
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(401).body(Map.of("error", e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.ok(Map.of("available", false, "reason", "Weather data unavailable"));
         }
     }
 

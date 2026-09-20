@@ -17,7 +17,7 @@ public class TripDetailResponse {
     private List<ItineraryStop> itinerary;
     private List<BudgetItem> budgetItems;
     private List<Invitation> invitations;
-    private List<com.example.demo.model.TripLeg> legs;
+    private List<TripLeg> legs;
 
     @Data
     @Builder

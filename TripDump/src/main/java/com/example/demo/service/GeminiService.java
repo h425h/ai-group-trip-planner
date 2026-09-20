@@ -87,7 +87,7 @@ public class GeminiService {
         }
 
         JsonNode root = objectMapper.readTree(response.body());
-        return root.at("/candidates/0/content/parts/0/text").asText("").strip();
+        return root.at("/candidates/0/content/parts/0/text").stringValue("").strip();
     }
 
     private String callGroq(String prompt) throws Exception {
@@ -118,7 +118,7 @@ public class GeminiService {
         }
 
         JsonNode root = objectMapper.readTree(response.body());
-        return root.at("/choices/0/message/content").asText("").strip();
+        return root.at("/choices/0/message/content").stringValue("").strip();
     }
 
     public String processInspiration(String type, String content, String metadata, String tripCity, String tripDates, String tripCurrency, String locationContext) {
@@ -405,6 +405,38 @@ public class GeminiService {
             throw e;
         } catch (Exception e) {
             System.err.println("AI suggestReplacement failed: " + e.getMessage());
+            return null;
+        }
+    }
+
+    public String generateTravelTips(String city, String country) {
+        if (!isAvailable()) return null;
+        String destination = country != null && !country.isBlank() ? city + ", " + country : city;
+        String prompt = """
+                You are a travel advisor. Give practical travel tips for visiting %s.
+                Return a JSON object with these keys (all values are strings with 1-3 sentences each):
+                {
+                  "visa": "Visa requirements for most nationalities",
+                  "currency": "Local currency and payment tips",
+                  "tipping": "Tipping customs and expectations",
+                  "safety": "Safety tips and things to watch out for",
+                  "phrases": "5 essential local phrases with translations",
+                  "transport": "Best ways to get around",
+                  "weather": "General climate and what to pack",
+                  "culture": "Cultural norms and etiquette to know"
+                }
+                Return ONLY valid JSON, no markdown, no extra text.
+                """.formatted(destination);
+        try {
+            String result = callAi(prompt);
+            if (result != null) {
+                result = result.replaceAll("```json\\s*", "").replaceAll("```\\s*$", "").strip();
+            }
+            return result;
+        } catch (GeminiOverloadedException e) {
+            throw e;
+        } catch (Exception e) {
+            System.err.println("AI travel tips failed: " + e.getMessage());
             return null;
         }
     }

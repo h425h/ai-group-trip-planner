@@ -329,25 +329,74 @@ function injectNotifBell() {
     });
 }
 
+let notifTab = 'invitations';
+
 async function pollNotifications() {
     try {
-        const invitations = await api('/api/trips/invitations/pending');
+        const [invitations, notifData] = await Promise.all([
+            api('/api/trips/invitations/pending'),
+            api('/api/notifications')
+        ]);
         const badge = document.getElementById('notifBadge');
         const panel = document.getElementById('notifPanel');
         if (!badge || !panel) return;
-        if (invitations.length > 0) {
-            badge.textContent = invitations.length;
+        const totalUnread = invitations.length + (notifData.unreadCount || 0);
+        if (totalUnread > 0) {
+            badge.textContent = totalUnread;
             badge.classList.remove('hidden');
         } else {
             badge.classList.add('hidden');
         }
-        panel.innerHTML = invitations.length ?
-            '<b style="font-size:14px;display:block;margin-bottom:12px">Trip Invitations</b>' +
+        renderNotifPanel(panel, invitations, notifData.notifications || []);
+    } catch (e) {}
+}
+
+function notifTimeAgo(ts) {
+    if (!ts) return '';
+    const d = new Date(ts);
+    const now = new Date();
+    const mins = Math.floor((now - d) / 60000);
+    if (mins < 1) return 'Just now';
+    if (mins < 60) return mins + 'm ago';
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return hrs + 'h ago';
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+function notifTypeClass(type) {
+    if (type === 'INVITATION') return 'notif-type-invite';
+    if (type === 'CHAT_MENTION') return 'notif-type-chat';
+    return 'notif-type-itinerary';
+}
+
+function notifTypeLabel(type) {
+    if (type === 'INVITATION') return 'Invite';
+    if (type === 'CHAT_MENTION') return 'Mention';
+    return 'Update';
+}
+
+function renderNotifPanel(panel, invitations, notifications) {
+    panel.innerHTML = `
+      <div class="notif-tabs">
+        <button class="notif-tab ${notifTab === 'invitations' ? 'active' : ''}" data-ntab="invitations">Invitations${invitations.length ? ` (${invitations.length})` : ''}</button>
+        <button class="notif-tab ${notifTab === 'history' ? 'active' : ''}" data-ntab="history">All activity</button>
+      </div>
+      <div id="notifContent"></div>`;
+
+    panel.querySelectorAll('.notif-tab').forEach(b => b.onclick = (e) => {
+        e.stopPropagation();
+        notifTab = b.dataset.ntab;
+        renderNotifPanel(panel, invitations, notifications);
+    });
+
+    const content = panel.querySelector('#notifContent');
+    if (notifTab === 'invitations') {
+        content.innerHTML = invitations.length ?
             invitations.map(inv => `
                 <div class="notif-item">
                     <div style="flex:1;min-width:0">
                         <b style="font-size:13px">${inv.tripName}</b>
-                        <div class="muted" style="font-size:11px">Invited by ${inv.invitedBy}</div>
+                        <div class="muted" style="font-size:11px">Invited by ${inv.invitedBy} · ${notifTimeAgo(inv.createdAt)}</div>
                     </div>
                     <div class="notif-actions">
                         <button class="notif-accept" data-iid="${inv.id}" title="Accept">✓</button>
@@ -355,8 +404,7 @@ async function pollNotifications() {
                     </div>
                 </div>`).join('') :
             '<p class="muted" style="text-align:center;padding:20px 0;margin:0">No pending invitations</p>';
-
-        panel.querySelectorAll('.notif-accept').forEach(b => b.onclick = async (e) => {
+        content.querySelectorAll('.notif-accept').forEach(b => b.onclick = async (e) => {
             e.stopPropagation();
             try {
                 await api('/api/trips/invitations/' + b.dataset.iid + '/accept', { method: 'POST' });
@@ -365,7 +413,7 @@ async function pollNotifications() {
                 if (!tripDetail) renderDashboard();
             } catch (err) { say(err.message); }
         });
-        panel.querySelectorAll('.notif-decline').forEach(b => b.onclick = async (e) => {
+        content.querySelectorAll('.notif-decline').forEach(b => b.onclick = async (e) => {
             e.stopPropagation();
             try {
                 await api('/api/trips/invitations/' + b.dataset.iid + '/decline', { method: 'POST' });
@@ -373,7 +421,43 @@ async function pollNotifications() {
                 pollNotifications();
             } catch (err) { say(err.message); }
         });
-    } catch (e) {}
+    } else {
+        if (!notifications.length) {
+            content.innerHTML = '<p class="muted" style="text-align:center;padding:20px 0;margin:0">No activity yet</p>';
+            return;
+        }
+        const unreadExist = notifications.some(n => !n.read);
+        content.innerHTML = (unreadExist ? '<button id="markAllRead" style="background:none;border:none;color:var(--primary);font-size:11px;font-weight:600;cursor:pointer;margin-bottom:8px;padding:0">Mark all read</button>' : '') +
+            notifications.slice(0, 30).map(n => `
+                <div class="notif-history-item ${n.read ? '' : 'unread'}" data-nid="${n.id}" ${n.notifTripId ? `data-trip-id="${n.notifTripId}"` : ''} style="cursor:${n.notifTripId ? 'pointer' : 'default'}">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+                        <span class="notif-type ${notifTypeClass(n.type)}">${notifTypeLabel(n.type)}</span>
+                        ${n.notifTripName ? `<span class="muted" style="font-size:11px">${n.notifTripName}</span>` : ''}
+                    </div>
+                    <div style="margin-top:4px">${escapeHtml(n.message)}</div>
+                    <div class="notif-time">${notifTimeAgo(n.createdAt)}</div>
+                </div>`).join('');
+        if (content.querySelector('#markAllRead')) {
+            content.querySelector('#markAllRead').onclick = async (e) => {
+                e.stopPropagation();
+                await api('/api/notifications/read-all', { method: 'POST' });
+                pollNotifications();
+            };
+        }
+        content.querySelectorAll('.notif-history-item').forEach(el => el.onclick = async (e) => {
+            e.stopPropagation();
+            if (el.classList.contains('unread')) {
+                await api('/api/notifications/' + el.dataset.nid + '/read', { method: 'POST' });
+                el.classList.remove('unread');
+                pollNotifications();
+            }
+            if (el.dataset.tripId) {
+                document.getElementById('notifPanel')?.classList.add('hidden');
+                await openTrip(parseInt(el.dataset.tripId));
+                showTab('chat');
+            }
+        });
+    }
 }
 
 if ($('profile')) $('profile').onclick = () => $('menu').classList.toggle('hidden');
@@ -1468,18 +1552,23 @@ function renderItinerary(c) {
     <div class="two">
       <div class="panel">
         ${daySelectorHtml}
+        <div id="weatherStrip"></div>
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
           <h3 style="margin:0">Day ${currentDay} in ${getCityForDay(currentDay)}</h3>
-          <button class="btn export-cal-btn" data-day="${currentDay}" style="font-size:12px;padding:8px 14px">Export day</button>
+          <div style="display:flex;gap:8px;align-items:center">
+            <button class="btn" id="travelTipsBtn" style="font-size:12px;padding:8px 14px">Travel tips</button>
+            <button class="btn export-cal-btn" data-day="${currentDay}" style="font-size:12px;padding:8px 14px">Export day</button>
+          </div>
         </div>
         <p class="muted" style="margin-bottom:16px;font-size:13px">Vote to confirm activities. Owner decides the final plan.</p>
 
         ${conflictHtml}
 
-        <div class="timeline">
+        <div class="timeline day-drop-zone" data-drop-day="${currentDay}">
           ${stops.length ? stops.map((x, i) => `
-            <div class="stop pickStop ${i === selectedStopIndex ? 'active' : ''} ${x.status === 'DISCARDED' ? 'discarded' : ''}" data-index="${i}" style="${x.source === 'AI' && x.status !== 'CONFIRMED' ? 'border-left:3px dashed #7b1fa2;opacity:0.85' : x.source === 'MANUAL' ? 'border-left:3px solid #1565c0' : x.status === 'CONFIRMED' ? 'border-left:3px solid #2e7d32' : ''}">
+            <div class="stop pickStop ${i === selectedStopIndex ? 'active' : ''} ${x.status === 'DISCARDED' ? 'discarded' : ''}" data-index="${i}" data-stop-id="${x.id}" draggable="${!isViewer()}" style="${x.source === 'AI' && x.status !== 'CONFIRMED' ? 'border-left:3px dashed #7b1fa2;opacity:0.85' : x.source === 'MANUAL' ? 'border-left:3px solid #1565c0' : x.status === 'CONFIRMED' ? 'border-left:3px solid #2e7d32' : ''}">
               <div style="display:flex;justify-content:space-between;align-items:flex-start">
+                ${!isViewer() ? '<div class="drag-handle" title="Drag to reorder">⠿</div>' : ''}
                 <div style="flex:1">
                   <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap">
                     <span style="font-size:13px;font-weight:700;color:var(--text-muted);min-width:65px">${fmtTime(x.time)}${x.endTime ? ' – ' + fmtTime(x.endTime) : ''}</span>
@@ -1765,6 +1854,167 @@ function renderItinerary(c) {
     if (typeof flatpickr !== 'undefined') {
         flatpickr('.time-flatpickr', { enableTime: true, noCalendar: true, dateFormat: "H:i", time_24hr: false });
     }
+
+    // Drag-and-drop reorder with time adjustment
+    if (!isViewer()) {
+        let draggedId = null;
+        const GAP_MIN = 15;
+        function timeToMin(t) { if (!t) return null; const [h,m] = t.split(':').map(Number); return h * 60 + m; }
+        function minToTime(m) { const h = Math.floor(m / 60) % 24; return String(h).padStart(2,'0') + ':' + String(m % 60).padStart(2,'0'); }
+
+        document.querySelectorAll('.stop[draggable="true"]').forEach(el => {
+            el.addEventListener('dragstart', (e) => {
+                draggedId = el.dataset.stopId;
+                el.classList.add('dragging');
+                e.dataTransfer.effectAllowed = 'move';
+            });
+            el.addEventListener('dragend', () => {
+                el.classList.remove('dragging');
+                document.querySelectorAll('.drag-over').forEach(x => x.classList.remove('drag-over'));
+            });
+            el.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'move';
+                document.querySelectorAll('.drag-over').forEach(x => x.classList.remove('drag-over'));
+                el.classList.add('drag-over');
+            });
+            el.addEventListener('dragleave', () => el.classList.remove('drag-over'));
+            el.addEventListener('drop', async (e) => {
+                e.preventDefault();
+                el.classList.remove('drag-over');
+                if (!draggedId || draggedId === el.dataset.stopId) return;
+
+                const dayStops = (tripDetail.itinerary || [])
+                    .filter(s => s.dayNumber === currentDay)
+                    .sort((a,b) => (a.time || '').localeCompare(b.time || ''));
+
+                const originalFirstTime = timeToMin(dayStops[0]?.time) ?? 9 * 60;
+                const dragIdx = dayStops.findIndex(s => String(s.id) === draggedId);
+                const dropIdx = dayStops.findIndex(s => String(s.id) === el.dataset.stopId);
+                if (dragIdx < 0 || dropIdx < 0) return;
+
+                const [moved] = dayStops.splice(dragIdx, 1);
+                dayStops.splice(dropIdx, 0, moved);
+
+                const firstTime = originalFirstTime;
+                const moves = [];
+                let cursor = firstTime;
+
+                for (let i = 0; i < dayStops.length; i++) {
+                    const s = dayStops[i];
+                    const dur = s.duration || 60;
+                    const newStart = i === 0 ? firstTime : cursor;
+                    const newEnd = newStart + dur;
+                    moves.push({
+                        stopId: s.id,
+                        dayNumber: currentDay,
+                        orderIndex: i,
+                        time: minToTime(newStart),
+                        endTime: minToTime(newEnd)
+                    });
+                    cursor = newEnd + GAP_MIN;
+                }
+
+                try {
+                    await api('/api/trips/' + tripDetail.trip.id + '/itinerary/reorder', { method: 'PUT', body: JSON.stringify(moves) });
+                    await refreshTrip(); renderItinerary(c); say('Reordered');
+                } catch (err) { say(err.message); }
+            });
+        });
+    }
+
+    // Load weather
+    loadWeather();
+
+    // Travel tips button
+    if ($('travelTipsBtn')) {
+        $('travelTipsBtn').onclick = () => showTravelTips(c);
+    }
+}
+
+// Weather forecast
+let weatherCache = {};
+async function loadWeather() {
+    const strip = document.getElementById('weatherStrip');
+    if (!strip || !tripDetail) return;
+    const tid = tripDetail.trip.id;
+    if (weatherCache[tid]) { renderWeatherStrip(strip, weatherCache[tid]); return; }
+    try {
+        const data = await api('/api/trips/' + tid + '/weather');
+        if (data.available) { weatherCache[tid] = data; renderWeatherStrip(strip, data); }
+    } catch (e) {}
+}
+
+function weatherIcon(code) {
+    if (code <= 1) return '☀️';
+    if (code <= 3) return '⛅';
+    if (code <= 48) return '🌫️';
+    if (code <= 55) return '🌦️';
+    if (code <= 65) return '🌧️';
+    if (code <= 67) return '🌨️';
+    if (code <= 75) return '❄️';
+    if (code <= 77) return '🌨️';
+    if (code <= 82) return '🌧️';
+    if (code <= 86) return '❄️';
+    if (code <= 99) return '⛈️';
+    return '🌤️';
+}
+
+function renderWeatherStrip(strip, data) {
+    const daily = data.daily;
+    if (!daily || !daily.time) return;
+    const dayCount = getTripDayCount();
+    strip.innerHTML = `<div class="weather-strip">${daily.time.map((date, i) => {
+        const dayNum = i + 1;
+        const hi = Math.round(daily.temperature_2m_max[i]);
+        const lo = Math.round(daily.temperature_2m_min[i]);
+        const rain = daily.precipitation_probability_max?.[i] || 0;
+        const wc = daily.weathercode?.[i] || 0;
+        return `<div class="weather-day ${dayNum === currentDay ? 'active' : ''}" data-wday="${dayNum}" title="${date}">
+          <div style="font-size:10px;color:var(--text-muted)">Day ${dayNum}</div>
+          <div class="wx-icon">${weatherIcon(wc)}</div>
+          <div class="wx-temp">${hi}° / ${lo}°</div>
+          <div class="wx-rain">${rain}% rain</div>
+        </div>`;
+    }).join('')}</div>`;
+    strip.querySelectorAll('.weather-day').forEach(wd => wd.onclick = () => {
+        currentDay = Number(wd.dataset.wday); selectedStopIndex = 0; renderItinerary(document.getElementById('content'));
+    });
+}
+
+// Travel tips
+let travelTipsCache = {};
+async function showTravelTips(c) {
+    const tid = tripDetail.trip.id;
+    const city = tripDetail.trip.city;
+    c.innerHTML = `<div style="text-align:center;padding:60px 0"><div class="spinner"></div><p class="muted" style="margin-top:12px">Getting travel tips for ${city}...</p></div>`;
+    try {
+        let tips;
+        if (travelTipsCache[tid]) {
+            tips = travelTipsCache[tid];
+        } else {
+            const res = await api('/api/trips/' + tid + '/travel-tips', { method: 'POST' });
+            tips = JSON.parse(res.tips);
+            travelTipsCache[tid] = tips;
+        }
+        const icons = { visa: '🛂', currency: '💱', tipping: '💰', safety: '🛡️', phrases: '🗣️', transport: '🚌', weather: '🌤️', culture: '🎭' };
+        const titles = { visa: 'Visa & Entry', currency: 'Currency & Payment', tipping: 'Tipping', safety: 'Safety', phrases: 'Key Phrases', transport: 'Getting Around', weather: 'Climate & Packing', culture: 'Culture & Etiquette' };
+        c.innerHTML = `
+            <div style="margin-bottom:16px;display:flex;justify-content:space-between;align-items:center">
+                <div><h3 style="margin:0">What to know before visiting ${city}</h3><p class="muted" style="margin:4px 0 0;font-size:13px">AI-generated travel tips</p></div>
+                <button class="btn" id="backToItinerary" style="font-size:12px;padding:8px 14px">Back to itinerary</button>
+            </div>
+            <div class="tips-grid">${Object.entries(tips).map(([key, val]) => `
+                <div class="tip-card">
+                    <h4>${icons[key] || '📌'} ${titles[key] || key}</h4>
+                    <p>${val}</p>
+                </div>`).join('')}
+            </div>`;
+        $('backToItinerary').onclick = () => renderItinerary(c);
+    } catch (e) {
+        c.innerHTML = `<div style="text-align:center;padding:60px 0"><p style="color:var(--danger)">${e.message || 'Failed to load travel tips'}</p><button class="btn" id="backToItinerary2" style="margin-top:12px">Back to itinerary</button></div>`;
+        document.getElementById('backToItinerary2').onclick = () => renderItinerary(c);
+    }
 }
 
 // --- Map ---
@@ -2025,11 +2275,15 @@ async function renderChat(c) {
               ${avatar}
               <div>
                 ${!mine ? `<div class="chat-sender">${escapeHtml(m.senderName)}</div>` : ''}
-                <div class="chat-bubble">${escapeHtml(m.content)}</div>
+                <div class="chat-bubble">${highlightMentions(escapeHtml(m.content))}</div>
                 <div class="chat-time">${fmtChatTime(m.createdAt)}</div>
               </div>
             </div>`;
         }).join('');
+    }
+
+    function highlightMentions(text) {
+        return text.replace(/@(\w[\w ]*?)(?=\s|$|[,;.!?])/g, '<span class="chat-mention">@$1</span>');
     }
 
     c.innerHTML = `
@@ -2041,8 +2295,9 @@ async function renderChat(c) {
         </div>
       </div>
       <div class="chat-messages" id="chatMessages">${renderMessages(messages)}</div>
-      <div class="chat-input-row">
-        <input id="chatInput" placeholder="Type a message..." autocomplete="off">
+      <div class="chat-input-row" style="position:relative">
+        <div id="mentionDropdown" class="mention-dropdown hidden"></div>
+        <input id="chatInput" placeholder="Type a message... Use @ to mention" autocomplete="off">
         <button id="chatSend">&#10148;</button>
       </div>
     </div>`;
@@ -2076,7 +2331,7 @@ async function renderChat(c) {
           ${avatar}
           <div>
             ${!mine ? `<div class="chat-sender">${escapeHtml(m.senderName)}</div>` : ''}
-            <div class="chat-bubble">${escapeHtml(m.content)}</div>
+            <div class="chat-bubble">${highlightMentions(escapeHtml(m.content))}</div>
             <div class="chat-time">${fmtChatTime(m.createdAt)}</div>
           </div>`;
         msgContainer.appendChild(div);
@@ -2084,7 +2339,79 @@ async function renderChat(c) {
     }
 
     $('chatSend').onclick = sendMessage;
-    $('chatInput').onkeydown = (e) => { if (e.key === 'Enter') sendMessage(); };
+
+    // @mention autocomplete
+    const chatInput = $('chatInput');
+    const mentionDrop = $('mentionDropdown');
+    const members = (tripDetail.members || []).filter(m => m.userId !== currentUser.id);
+    let mentionActive = false;
+    let mentionQuery = '';
+    let mentionStart = -1;
+    let mentionEnd = -1;
+    let mentionIdx = 0;
+
+    chatInput.addEventListener('input', () => {
+        const val = chatInput.value;
+        const cursor = chatInput.selectionStart;
+        const before = val.substring(0, cursor);
+        const atMatch = before.match(/@(\w*)$/);
+        if (atMatch) {
+            mentionActive = true;
+            mentionStart = cursor - atMatch[0].length;
+            mentionEnd = cursor;
+            mentionQuery = atMatch[1].toLowerCase();
+            const filtered = members.filter(m => m.name.toLowerCase().includes(mentionQuery));
+            if (filtered.length) {
+                mentionIdx = Math.min(mentionIdx, filtered.length - 1);
+                mentionDrop.classList.remove('hidden');
+                mentionDrop.innerHTML = filtered.map((m, i) =>
+                    `<div class="mention-option ${i === mentionIdx ? 'active' : ''}" data-name="${m.name}">${m.name}</div>`
+                ).join('');
+                mentionDrop.querySelectorAll('.mention-option').forEach(opt => {
+                    opt.onmousedown = (e) => {
+                        e.preventDefault();
+                        insertMention(opt.dataset.name);
+                    };
+                });
+            } else {
+                mentionDrop.classList.add('hidden');
+            }
+        } else {
+            mentionActive = false;
+            mentionDrop.classList.add('hidden');
+        }
+    });
+
+    chatInput.addEventListener('keydown', (e) => {
+        if (mentionActive && !mentionDrop.classList.contains('hidden')) {
+            const options = mentionDrop.querySelectorAll('.mention-option');
+            if (e.key === 'ArrowDown') { e.preventDefault(); mentionIdx = Math.min(mentionIdx + 1, options.length - 1); updateMentionHighlight(options); }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); mentionIdx = Math.max(mentionIdx - 1, 0); updateMentionHighlight(options); }
+            else if (e.key === 'Enter' || e.key === 'Tab') {
+                e.preventDefault();
+                if (options[mentionIdx]) insertMention(options[mentionIdx].dataset.name);
+                return;
+            } else if (e.key === 'Escape') { mentionDrop.classList.add('hidden'); mentionActive = false; }
+        } else if (e.key === 'Enter') {
+            sendMessage();
+        }
+    });
+
+    function updateMentionHighlight(options) {
+        options.forEach((o, i) => o.classList.toggle('active', i === mentionIdx));
+    }
+
+    function insertMention(name) {
+        const val = chatInput.value;
+        const after = val.substring(mentionEnd);
+        chatInput.value = val.substring(0, mentionStart) + '@' + name + ' ' + after;
+        const newPos = mentionStart + name.length + 2;
+        chatInput.setSelectionRange(newPos, newPos);
+        mentionDrop.classList.add('hidden');
+        mentionActive = false;
+        mentionIdx = 0;
+        chatInput.focus();
+    }
 
     stopChatPolling();
     let lastMsgId = messages.length ? messages[messages.length - 1].id : 0;

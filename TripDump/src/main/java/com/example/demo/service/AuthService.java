@@ -26,6 +26,7 @@ public class AuthService {
     private final ExpenseRepository expenseRepository;
     private final ItineraryStopRepository itineraryStopRepository;
     private final InspirationRepository inspirationRepository;
+    private final NotificationRepository notificationRepository;
 
     public User signup(SignupRequest request) {
         if (request.getEmail() == null || request.getEmail().isBlank()) {
@@ -51,8 +52,6 @@ public class AuthService {
         user = userRepository.save(user);
 
         emailService.sendVerificationEmail(user.getEmail(), token);
-
-
         return user;
     }
 
@@ -85,8 +84,6 @@ public class AuthService {
         if (!user.isEmailVerified()) {
             throw new IllegalArgumentException("Please verify your email before logging in");
         }
-
-
         return user;
     }
 
@@ -145,6 +142,7 @@ public class AuthService {
             throw new IllegalArgumentException("Transfer ownership of your trips before deleting your account");
         }
 
+        notificationRepository.deleteByUserId(userId);
         voteRepository.deleteByUserId(userId);
         expenseShareRepository.deleteByUserId(userId);
         tripMemberRepository.deleteByUserId(userId);

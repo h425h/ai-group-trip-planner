@@ -6,5 +6,4 @@ import java.util.List;
 
 public interface ExpenseRepository extends JpaRepository<Expense, Long> {
     List<Expense> findByTripIdOrderByCreatedAtDesc(Long tripId);
-    void deleteByTripId(Long tripId);
 }

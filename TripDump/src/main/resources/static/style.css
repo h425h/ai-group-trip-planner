@@ -1627,3 +1627,142 @@ img.chat-avatar { object-fit: cover; }
   transition: transform 0.15s;
 }
 .avatar-edit-badge:hover { transform: scale(1.15); }
+
+/* Drag-and-drop itinerary */
+.drag-handle {
+  cursor: grab;
+  color: var(--text-muted);
+  opacity: 0.4;
+  transition: opacity 0.15s;
+  padding: 2px 4px;
+  user-select: none;
+  flex-shrink: 0;
+}
+.stop:hover .drag-handle { opacity: 0.8; }
+.stop.dragging { opacity: 0.4; transform: scale(0.97); }
+.stop.drag-over { border-top: 3px solid var(--primary); margin-top: -1px; }
+.day-drop-zone {
+  min-height: 40px;
+  border: 2px dashed transparent;
+  border-radius: 12px;
+  transition: all 0.2s;
+  padding: 2px;
+}
+.day-drop-zone.drag-active { border-color: var(--primary); background: rgba(255, 110, 74, 0.04); }
+
+/* Weather strip */
+.weather-strip {
+  display: flex;
+  gap: 6px;
+  padding: 10px 0;
+  overflow-x: auto;
+  margin-bottom: 12px;
+}
+.weather-strip::-webkit-scrollbar { display: none; }
+.weather-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 68px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  font-size: 11px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.weather-day:hover { border-color: var(--primary); }
+.weather-day.active { border-color: var(--primary); background: #fff8f5; }
+.weather-day .wx-icon { font-size: 20px; }
+.weather-day .wx-temp { font-weight: 700; font-size: 13px; }
+.weather-day .wx-rain { color: var(--text-muted); font-size: 10px; }
+[data-theme="dark"] .weather-day.active { background: var(--card-hover); }
+
+/* Travel tips */
+.tips-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 14px;
+}
+.tip-card {
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  transition: transform 0.15s, border-color 0.15s;
+}
+.tip-card:hover { transform: scale(1.01); border-color: var(--primary); }
+.tip-card h4 { margin: 0 0 6px; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+.tip-card p { margin: 0; font-size: 13px; color: var(--text-muted); line-height: 1.5; }
+
+/* Mention autocomplete */
+.mention-dropdown {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  right: 0;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 -8px 24px rgba(0,0,0,0.1);
+  max-height: 200px;
+  overflow-y: auto;
+  z-index: 50;
+  padding: 6px;
+}
+.mention-option {
+  padding: 8px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  transition: background 0.1s;
+}
+.mention-option:hover, .mention-option.active { background: var(--card-hover); }
+.chat-mention { color: var(--primary); font-weight: 600; }
+.chat-msg.mine .chat-mention { color: #fff; background: rgba(255,255,255,0.25); padding: 1px 4px; border-radius: 4px; }
+
+/* Notification tabs & history */
+.notif-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 8px;
+}
+.notif-tab {
+  background: none;
+  border: none;
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.notif-tab:hover { background: var(--card-hover); }
+.notif-tab.active { color: var(--primary); background: rgba(255, 110, 74, 0.08); }
+.notif-history-item {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+}
+.notif-history-item:last-child { border-bottom: 0; }
+.notif-history-item.unread { font-weight: 600; }
+.notif-history-item .notif-time { color: var(--text-muted); font-size: 11px; margin-top: 2px; }
+.notif-history-item .notif-type {
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+.notif-type-invite { color: #1565c0; background: #e3f2fd; }
+.notif-type-chat { color: #7b1fa2; background: #f3e5f5; }
+.notif-type-itinerary { color: #e65100; background: #fff3e0; }
+[data-theme="dark"] .notif-type-invite { background: rgba(21, 101, 192, 0.15); }
+[data-theme="dark"] .notif-type-chat { background: rgba(123, 31, 162, 0.15); }
+[data-theme="dark"] .notif-type-itinerary { background: rgba(230, 81, 0, 0.15); }
