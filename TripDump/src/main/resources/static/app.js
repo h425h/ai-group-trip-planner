@@ -998,6 +998,7 @@ function showAiResults(stops) {
             stop._removed = true;
             aiRejectedNames.push(stop.name);
             if (stop.id) {
+                stop._deletedId = stop.id;
                 try { await api('/api/trips/itinerary/' + stop.id, { method: 'DELETE' }); await refreshTrip(); } catch(e) {}
             }
             showAiResults(stops);
@@ -1007,9 +1008,34 @@ function showAiResults(stops) {
     area.querySelectorAll('.ai-undo-btn').forEach(btn => {
         btn.onclick = async () => {
             const idx = parseInt(btn.dataset.idx);
-            stops[idx]._removed = false;
-            const name = stops[idx].name;
+            const stop = stops[idx];
+            stop._removed = false;
+            const name = stop.name;
             aiRejectedNames = aiRejectedNames.filter(n => n !== name);
+
+            // Re-create on backend if it was previously saved and deleted
+            if (stop._deletedId) {
+                try {
+                    const body = {
+                        dayNumber: String(stop.dayNumber || 1),
+                        time: stop.time || null,
+                        name: stop.name,
+                        note: stop.note || '',
+                        category: stop.category || 'ACTIVITY',
+                        duration: stop.duration ? String(stop.duration) : null,
+                        estimatedCostPerPerson: stop.estimatedCostPerPerson != null ? String(stop.estimatedCostPerPerson) : null
+                    };
+                    if (stop.latitude) body.latitude = String(stop.latitude);
+                    if (stop.longitude) body.longitude = String(stop.longitude);
+                    const created = await api('/api/trips/' + tripDetail.trip.id + '/itinerary/propose', {
+                        method: 'POST', body: JSON.stringify(body)
+                    });
+                    stop.id = created.id;
+                    delete stop._deletedId;
+                    await refreshTrip();
+                } catch(e) { say('Could not restore: ' + e.message); }
+            }
+
             showAiResults(stops);
         };
     });
