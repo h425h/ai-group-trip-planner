@@ -2154,6 +2154,8 @@ async function geocodeStop(name, city) {
             if (!res.ok) continue;
             const data = await res.json();
             if (data.length > 0) {
+                const importance = parseFloat(data[0].importance || 0);
+                if (importance < 0.3) continue; // skip low-confidence matches
                 const result = { lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon) };
                 geocodeCache[key] = result;
                 return result;
