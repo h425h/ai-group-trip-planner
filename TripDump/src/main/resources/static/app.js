@@ -1596,9 +1596,9 @@ function renderItinerary(c) {
         return document.getElementById(pfx + 'TimeInput')?.value || '12:00';
     }
 
-    // Day selector: dropdown for 8+ days, pills otherwise
+    // Day selector: dropdown for 5+ days, pills otherwise
     let daySelectorHtml;
-    if (dayCount >= 8) {
+    if (dayCount >= 5) {
         daySelectorHtml = `
           <div class="day-dropdown-wrap">
             <button class="day-dropdown-trigger" id="dayDropTrigger">${currentDay === 0 ? 'Backlog' : `Day ${currentDay} of ${dayCount}`}</button>
@@ -2144,7 +2144,7 @@ function renderMap(c) {
     const city = tripDetail.trip.city || '';
 
     let mapDaySelectorHtml;
-    if (dayCount >= 8) {
+    if (dayCount >= 5) {
         mapDaySelectorHtml = `
           <div class="day-dropdown-wrap" style="margin-bottom:16px">
             <button class="day-dropdown-trigger" id="mapDayDropTrigger">Day 1 of ${dayCount}</button>
@@ -3345,18 +3345,40 @@ if (typeof flatpickr !== 'undefined') {
             altInput: true,
             altFormat: "F j, Y",
             dateFormat: "Y-m-d",
-            onReady(_, __, inst) { patchMonthHeader(inst); },
-            onMonthChange(_, __, inst) { patchMonthHeader(inst); },
-            onYearChange(_, __, inst) { patchMonthHeader(inst); }
+            onReady(_, __, inst) { patchMonthHeader(inst); trimOverflowRow(inst); },
+            onMonthChange(_, __, inst) { patchMonthHeader(inst); trimOverflowRow(inst); },
+            onYearChange(_, __, inst) { patchMonthHeader(inst); trimOverflowRow(inst); }
         });
+    }
+
+    // Hide the 6th row when it's entirely next/prev month days (clean rectangle)
+    function trimOverflowRow(inst) {
+        const container = inst.calendarContainer;
+        if (!container) return;
+        const allDays = container.querySelectorAll('.dayContainer .flatpickr-day');
+        // Reset all cells first (in case month changed from 6-row to 5-row or vice versa)
+        allDays.forEach(d => d.style.display = '');
+        if (allDays.length <= 35) return;
+        const row6 = Array.from(allDays).slice(35);
+        const allOverflow = row6.every(d =>
+            d.classList.contains('nextMonthDay') || d.classList.contains('prevMonthDay')
+        );
+        if (allOverflow) row6.forEach(d => d.style.display = 'none');
     }
 
     function patchMonthHeader(inst) {
         const cal = inst.calendarContainer;
         if (!cal) return;
         const curMonth = cal.querySelector('.flatpickr-current-month');
-        if (!curMonth || curMonth.dataset.patched) return;
-        curMonth.dataset.patched = '1';
+        if (!curMonth) return;
+
+        // If already patched, just update labels and return
+        const existingHeader = curMonth.querySelector('.fp-custom-header');
+        if (existingHeader) {
+            existingHeader.querySelector('.fp-month-btn').textContent = MONTH_NAMES[inst.currentMonth];
+            existingHeader.querySelector('.fp-year-btn').textContent = inst.currentYear;
+            return;
+        }
 
         const nativeSelect = curMonth.querySelector('select.flatpickr-monthDropdown-months');
         const yearWrapper = curMonth.querySelector('.numInputWrapper');
@@ -3395,8 +3417,6 @@ if (typeof flatpickr !== 'undefined') {
                     ev.stopPropagation();
                     inst.changeMonth(i - inst.currentMonth);
                     grid.remove();
-                    curMonth.dataset.patched = '';
-                    patchMonthHeader(inst);
                 };
                 grid.append(btn);
             });
@@ -3406,8 +3426,31 @@ if (typeof flatpickr !== 'undefined') {
         yearBtn.onclick = (e) => {
             e.stopPropagation();
             closeAnyPicker(cal);
+            const wrapper = document.createElement('div');
+            wrapper.className = 'fp-year-grid';
+
+            // Typeable year input
+            const input = document.createElement('input');
+            input.type = 'number';
+            input.className = 'fp-year-input';
+            input.value = inst.currentYear;
+            input.placeholder = 'Type year…';
+            input.onclick = (ev) => ev.stopPropagation();
+            input.onkeydown = (ev) => {
+                if (ev.key === 'Enter') {
+                    ev.stopPropagation();
+                    const yr = parseInt(input.value, 10);
+                    if (!isNaN(yr) && yr > 0) {
+                        inst.changeYear(yr);
+                        wrapper.remove();
+                    }
+                }
+            };
+            wrapper.append(input);
+
+            // Year grid buttons
             const grid = document.createElement('div');
-            grid.className = 'fp-year-grid';
+            grid.className = 'fp-year-grid-buttons';
             const baseYear = inst.currentYear;
             for (let y = baseYear - 2; y <= baseYear + 6; y++) {
                 const btn = document.createElement('button');
@@ -3417,13 +3460,14 @@ if (typeof flatpickr !== 'undefined') {
                 btn.onclick = (ev) => {
                     ev.stopPropagation();
                     inst.changeYear(y);
-                    grid.remove();
-                    curMonth.dataset.patched = '';
-                    patchMonthHeader(inst);
+                    wrapper.remove();
                 };
                 grid.append(btn);
             }
-            cal.querySelector('.flatpickr-innerContainer').before(grid);
+            wrapper.append(grid);
+            cal.querySelector('.flatpickr-innerContainer').before(wrapper);
+            input.focus();
+            input.select();
         };
     }
 

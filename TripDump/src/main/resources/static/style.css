@@ -1510,15 +1510,43 @@ img.chat-avatar { object-fit: cover; }
   background: var(--card-hover);
 }
 /* Custom month/year grid picker */
-.fp-month-grid, .fp-year-grid {
+.fp-month-grid, .fp-year-grid-buttons {
   display: grid;
   gap: 4px;
   padding: 8px;
   background: var(--card);
+}
+.fp-month-grid { grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid var(--border); }
+.fp-year-grid-buttons { grid-template-columns: repeat(3, 1fr); }
+.fp-year-grid {
+  display: flex;
+  flex-direction: column;
+  background: var(--card);
   border-bottom: 1px solid var(--border);
 }
-.fp-month-grid { grid-template-columns: repeat(4, 1fr); }
-.fp-year-grid { grid-template-columns: repeat(3, 1fr); }
+.fp-year-input {
+  margin: 8px 8px 0;
+  padding: 8px 12px;
+  border: 1.5px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  outline: none;
+  transition: border-color 0.15s;
+  -moz-appearance: textfield;
+}
+.fp-year-input::-webkit-inner-spin-button,
+.fp-year-input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.fp-year-input:focus {
+  border-color: var(--primary);
+}
 .fp-grid-item {
   padding: 8px 4px;
   border: none;
@@ -1580,7 +1608,8 @@ span.flatpickr-weekday {
   font-weight: 500 !important;
   color: var(--text) !important;
   border: none !important;
-  max-width: 36px !important;
+  flex-basis: calc(14.2857% - 2px) !important;
+  max-width: calc(14.2857% - 2px) !important;
   height: 36px !important;
   line-height: 36px !important;
   margin: 1px !important;
@@ -1607,7 +1636,7 @@ span.flatpickr-weekday {
 .flatpickr-day.prevMonthDay,
 .flatpickr-day.nextMonthDay {
   color: var(--text-muted) !important;
-  opacity: 0.4 !important;
+  opacity: 0.25 !important;
 }
 .flatpickr-day.flatpickr-disabled,
 .flatpickr-day.flatpickr-disabled:hover {
