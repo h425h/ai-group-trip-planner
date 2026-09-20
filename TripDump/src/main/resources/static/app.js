@@ -1247,13 +1247,39 @@ function renderInspire(c) {
             <button id="recordBtn" class="btn primary" style="padding:16px 36px;border-radius:50px">Record Voice Note</button>
             <div id="recordStatus" class="muted" style="margin-top:16px">Tap to start recording</div>
           </div>
+          <div id="transcriptBox" class="hidden" style="margin-top:12px;padding:12px 16px;background:var(--surface);border:1px solid var(--border);border-radius:12px">
+            <label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--text-muted)">Transcript</label>
+            <div id="liveTranscript" class="muted hidden" style="font-size:12px;margin-top:4px;font-style:italic"></div>
+            <textarea id="transcriptEdit" rows="3" style="width:100%;margin-top:6px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font:inherit;resize:vertical;background:var(--bg);color:var(--text)"></textarea>
+            <p class="muted" style="font-size:11px;margin-top:4px">Edit if the transcription isn't quite right.</p>
+          </div>
           <button id="addVoice" class="btn primary wide hidden" style="margin-top:12px">Add voice note to trip</button>`;
         let mediaRecorder = null;
         let chunks = [];
         let uploadedUrl = null;
+        let transcript = '';
+        let interimText = '';
+        let recognition = null;
+        let recognitionEnded = false;
+
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+        function showTranscriptResult() {
+            if (transcript.trim()) {
+                $('transcriptEdit').value = transcript.trim();
+                if ($('liveTranscript')) $('liveTranscript').classList.add('hidden');
+            } else {
+                $('transcriptEdit').value = '';
+                $('transcriptEdit').placeholder = 'Type what you said here';
+            }
+            $('transcriptBox').classList.remove('hidden');
+            $('addVoice').classList.remove('hidden');
+        }
+
         $('recordBtn').onclick = async () => {
             if (mediaRecorder && mediaRecorder.state === 'recording') {
                 mediaRecorder.stop();
+                if (recognition) try { recognition.stop(); } catch(_){}
                 $('recordBtn').textContent = 'Record Voice Note';
                 $('recordBtn').style.background = '';
                 $('recordStatus').innerHTML = '<span class="muted">Processing...</span>';
@@ -1262,8 +1288,19 @@ function renderInspire(c) {
             try {
                 const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
                 chunks = [];
+                transcript = '';
+                interimText = '';
+                recognitionEnded = false;
                 mediaRecorder = new MediaRecorder(stream);
                 mediaRecorder.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data); };
+
+                let uploadDone = false;
+                let recognitionDone = false;
+
+                function checkBothDone() {
+                    if (uploadDone && recognitionDone) showTranscriptResult();
+                }
+
                 mediaRecorder.onstop = async () => {
                     stream.getTracks().forEach(t => t.stop());
                     const blob = new Blob(chunks, { type: 'audio/webm' });
@@ -1275,14 +1312,57 @@ function renderInspire(c) {
                         if (!res.ok) throw new Error(data.error || 'Upload failed');
                         uploadedUrl = data.url;
                         $('recordStatus').innerHTML = `<div class="audio-player"><audio controls src="${uploadedUrl}"></audio></div>`;
-                        $('addVoice').classList.remove('hidden');
+                        uploadDone = true;
+                        if (recognitionDone) checkBothDone();
+                        else setTimeout(() => { if (!recognitionDone) { recognitionDone = true; checkBothDone(); } }, 2000);
                         say('Voice note recorded');
                     } catch (err) { say(err.message); $('recordStatus').textContent = 'Upload failed. Try again.'; }
                 };
+
+                if (SpeechRecognition) {
+                    recognition = new SpeechRecognition();
+                    recognition.continuous = true;
+                    recognition.interimResults = true;
+                    recognition.lang = 'en-US';
+                    recognition.onresult = e => {
+                        let final = '', interim = '';
+                        for (let i = 0; i < e.results.length; i++) {
+                            if (e.results[i].isFinal) final += e.results[i][0].transcript + ' ';
+                            else interim += e.results[i][0].transcript;
+                        }
+                        if (final) transcript = final;
+                        interimText = interim;
+                        if ($('liveTranscript') && (transcript || interimText)) {
+                            $('liveTranscript').textContent = (transcript + interimText).trim() || '';
+                            $('liveTranscript').classList.remove('hidden');
+                            $('transcriptBox').classList.remove('hidden');
+                        }
+                    };
+                    recognition.onend = () => {
+                        recognitionDone = true;
+                        if (uploadDone) checkBothDone();
+                    };
+                    recognition.onerror = (e) => {
+                        console.warn('SpeechRecognition error:', e.error);
+                        if (e.error === 'not-allowed') {
+                            $('recordStatus').textContent = 'Microphone access blocked for speech recognition.';
+                        }
+                        recognitionDone = true;
+                        if (uploadDone) checkBothDone();
+                    };
+                    recognition.start();
+                } else {
+                    recognitionDone = true;
+                }
+
                 mediaRecorder.start();
                 $('recordBtn').textContent = 'Stop Recording';
                 $('recordBtn').style.background = '#d85b47';
                 $('recordStatus').innerHTML = '<div class="recording-indicator"><span class="recording-dot"></span> Recording...</div>';
+                if (SpeechRecognition) {
+                    $('transcriptBox').classList.remove('hidden');
+                    if ($('liveTranscript')) { $('liveTranscript').textContent = 'Listening...'; $('liveTranscript').classList.remove('hidden'); }
+                }
             } catch (e) {
                 say('Microphone access denied');
                 $('recordStatus').textContent = 'Please allow microphone access and try again.';
@@ -1290,7 +1370,8 @@ function renderInspire(c) {
         };
         $('addVoice').onclick = async () => {
             if (!uploadedUrl) return;
-            await handleSmartAdd(tripDetail.trip.id, 'VOICE', uploadedUrl, 'voice note', $('addVoice'), c);
+            const finalTranscript = $('transcriptEdit') ? $('transcriptEdit').value.trim() : '';
+            await handleSmartAdd(tripDetail.trip.id, 'VOICE', uploadedUrl, finalTranscript || 'voice note', $('addVoice'), c);
         };
     }
 
@@ -1950,15 +2031,21 @@ function renderWeatherStrip(strip, data) {
 
     let html = '';
     if (cur) {
+        const dayDate = new Date(new Date(tripStart + 'T00:00:00').getTime() + (currentDay - 1) * 86400000);
+        const isPastDay = dayDate < today;
+        const detailText = isPastDay ? weatherDescFromCode(cur.wc) : `${weatherDescFromCode(cur.wc)} · ${cur.rain}% rain`;
         html += `<div class="weather-current">
           <div class="wx-current-icon">${weatherIcon(cur.wc)}</div>
           <div class="wx-current-info">
             <div class="wx-current-temp">${cur.hi}° <span style="color:var(--text-muted);font-weight:400;font-size:14px">/ ${cur.lo}°</span></div>
-            <div class="wx-current-desc">${weatherDescFromCode(cur.wc)} · ${cur.rain}% rain</div>
+            <div class="wx-current-desc">${detailText}</div>
           </div>
         </div>`;
     } else {
-        html += `<div class="weather-current weather-na"><span style="color:var(--text-muted);font-size:12px">No forecast available for Day ${currentDay} — too far out</span></div>`;
+        const dayDate = new Date(new Date(tripStart + 'T00:00:00').getTime() + (currentDay - 1) * 86400000);
+        const isPast = dayDate < today;
+        const msg = isPast ? `No weather recorded for Day ${currentDay}` : `Forecast not yet available for Day ${currentDay} — too far ahead`;
+        html += `<div class="weather-current weather-na"><span style="color:var(--text-muted);font-size:12px">${msg}</span></div>`;
     }
 
     strip.innerHTML = html;

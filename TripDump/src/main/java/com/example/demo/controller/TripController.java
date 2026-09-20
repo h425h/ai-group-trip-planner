@@ -630,22 +630,76 @@ public class TripController {
             java.time.LocalDate today = java.time.LocalDate.now();
             java.time.LocalDate tripStart = java.time.LocalDate.parse(trip.getRawStartDate());
             java.time.LocalDate tripEnd = java.time.LocalDate.parse(trip.getRawEndDate());
-            java.time.LocalDate forecastStart = tripStart.isBefore(today) ? today : tripStart;
             java.time.LocalDate maxForecast = today.plusDays(16);
-            java.time.LocalDate forecastEnd = tripEnd.isAfter(maxForecast) ? maxForecast : tripEnd;
-            if (forecastStart.isAfter(forecastEnd)) {
-                return ResponseEntity.ok(Map.of("available", false, "reason", "Trip dates are outside the forecast window"));
+
+            java.util.List<String> allTimes = new java.util.ArrayList<>();
+            java.util.List<Double> allMaxTemps = new java.util.ArrayList<>();
+            java.util.List<Double> allMinTemps = new java.util.ArrayList<>();
+            java.util.List<Integer> allRain = new java.util.ArrayList<>();
+            java.util.List<Integer> allWc = new java.util.ArrayList<>();
+
+            // Fetch historical data for past days
+            java.time.LocalDate yesterday = today.minusDays(1);
+            if (tripStart.isBefore(today)) {
+                java.time.LocalDate histEnd = tripEnd.isBefore(yesterday) ? tripEnd : yesterday;
+                if (!tripStart.isAfter(histEnd)) {
+                    String histUrl = "https://archive-api.open-meteo.com/v1/archive?latitude=" + lat + "&longitude=" + lon +
+                            "&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,weather_code" +
+                            "&start_date=" + tripStart + "&end_date=" + histEnd + "&timezone=auto";
+                    HttpResponse<String> histRes = client.send(
+                            HttpRequest.newBuilder().uri(URI.create(histUrl)).GET().build(),
+                            HttpResponse.BodyHandlers.ofString());
+                    tools.jackson.databind.JsonNode histJson = om.readTree(histRes.body());
+                    tools.jackson.databind.JsonNode histDaily = histJson.get("daily");
+                    if (histDaily != null && histDaily.get("time") != null) {
+                        for (int i = 0; i < histDaily.get("time").size(); i++) {
+                            allTimes.add(histDaily.get("time").get(i).textValue());
+                            allMaxTemps.add(histDaily.get("temperature_2m_max").get(i).isNull() ? 0.0 : histDaily.get("temperature_2m_max").get(i).doubleValue());
+                            allMinTemps.add(histDaily.get("temperature_2m_min").get(i).isNull() ? 0.0 : histDaily.get("temperature_2m_min").get(i).doubleValue());
+                            allRain.add(0);
+                            allWc.add(histDaily.get("weather_code").get(i).isNull() ? 0 : histDaily.get("weather_code").get(i).intValue());
+                        }
+                    }
+                }
             }
-            String weatherUrl = "https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon +
-                    "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weathercode" +
-                    "&start_date=" + forecastStart + "&end_date=" + forecastEnd +
-                    "&timezone=auto";
-            HttpResponse<String> wxRes = client.send(
-                    HttpRequest.newBuilder().uri(URI.create(weatherUrl)).GET().build(),
-                    HttpResponse.BodyHandlers.ofString());
-            Map<String, Object> weatherData = om.readValue(wxRes.body(), new tools.jackson.core.type.TypeReference<Map<String, Object>>() {});
+
+            // Fetch forecast data for today onward
+            java.time.LocalDate forecastStart = tripStart.isBefore(today) ? today : tripStart;
+            java.time.LocalDate forecastEnd = tripEnd.isAfter(maxForecast) ? maxForecast : tripEnd;
+            if (!forecastStart.isAfter(forecastEnd)) {
+                String weatherUrl = "https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon +
+                        "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weathercode" +
+                        "&start_date=" + forecastStart + "&end_date=" + forecastEnd + "&timezone=auto";
+                HttpResponse<String> wxRes = client.send(
+                        HttpRequest.newBuilder().uri(URI.create(weatherUrl)).GET().build(),
+                        HttpResponse.BodyHandlers.ofString());
+                tools.jackson.databind.JsonNode wxJson = om.readTree(wxRes.body());
+                tools.jackson.databind.JsonNode wxDaily = wxJson.get("daily");
+                if (wxDaily != null && wxDaily.get("time") != null) {
+                    for (int i = 0; i < wxDaily.get("time").size(); i++) {
+                        allTimes.add(wxDaily.get("time").get(i).textValue());
+                        allMaxTemps.add(wxDaily.get("temperature_2m_max").get(i).isNull() ? 0.0 : wxDaily.get("temperature_2m_max").get(i).doubleValue());
+                        allMinTemps.add(wxDaily.get("temperature_2m_min").get(i).isNull() ? 0.0 : wxDaily.get("temperature_2m_min").get(i).doubleValue());
+                        allRain.add(wxDaily.get("precipitation_probability_max").get(i).isNull() ? 0 : wxDaily.get("precipitation_probability_max").get(i).intValue());
+                        allWc.add(wxDaily.get("weathercode").get(i).isNull() ? 0 : wxDaily.get("weathercode").get(i).intValue());
+                    }
+                }
+            }
+
+            if (allTimes.isEmpty()) {
+                return ResponseEntity.ok(Map.of("available", false, "reason", "No weather data available for these dates"));
+            }
+
+            Map<String, Object> weatherData = new java.util.HashMap<>();
             weatherData.put("available", true);
             weatherData.put("tripStartDate", trip.getRawStartDate());
+            weatherData.put("daily", Map.of(
+                "time", allTimes,
+                "temperature_2m_max", allMaxTemps,
+                "temperature_2m_min", allMinTemps,
+                "precipitation_probability_max", allRain,
+                "weathercode", allWc
+            ));
             return ResponseEntity.ok(weatherData);
         } catch (IllegalStateException e) {
             return ResponseEntity.status(401).body(Map.of("error", e.getMessage()));
