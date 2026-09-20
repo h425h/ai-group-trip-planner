@@ -364,6 +364,51 @@ public class GeminiService {
         }
     }
 
+    public String suggestReplacement(String city, int dayNumber, String itemToReplace, String userHint, String existingItems, String previouslyRejected, String currency) {
+        if (!isAvailable()) return null;
+        String hintBlock = (userHint != null && !userHint.isBlank())
+                ? "The user wants something like: " + userHint
+                : "Suggest something different but fitting for the same time slot.";
+        String rejectedBlock = (previouslyRejected != null && !previouslyRejected.isBlank())
+                ? "\nPREVIOUSLY SUGGESTED (user rejected these — do NOT suggest any of them again):\n" + previouslyRejected
+                : "";
+        String cur = (currency != null && !currency.isBlank()) ? currency : "USD";
+
+        String prompt = String.format("""
+                You are a travel planner. Replace ONE specific activity for DAY %d of a trip to %s.
+
+                The user wants to REPLACE this activity:
+                %s
+
+                Other activities already planned for this day (do NOT conflict with these):
+                %s
+                %s
+
+                %s
+
+                Return ONLY a single JSON object (not an array) for the replacement activity with:
+                - time (string like "09:00" — should be the same or similar time as the replaced activity)
+                - name (string, the activity name — keep it under 80 chars, NO emojis)
+                - note (string, brief description, NO emojis)
+                - category (one of: FOOD, STAY, TRANSPORT, ACTIVITY, MISC)
+                - duration (int, estimated duration in minutes)
+                - estimatedCostPerPerson (number, rough cost per person in %s, use 0 if free)
+                - latitude (number, the latitude of this place)
+                - longitude (number, the longitude of this place)
+
+                Return ONLY the JSON object, no markdown formatting, no explanation.""",
+                dayNumber, city, itemToReplace, existingItems, rejectedBlock, hintBlock, cur);
+
+        try {
+            return callAi(prompt);
+        } catch (GeminiOverloadedException e) {
+            throw e;
+        } catch (Exception e) {
+            System.err.println("AI suggestReplacement failed: " + e.getMessage());
+            return null;
+        }
+    }
+
     record Part(String text) {}
     record Content(List<Part> parts) {}
     record GeminiRequest(List<Content> contents) {

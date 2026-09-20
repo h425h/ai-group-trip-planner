@@ -15,6 +15,7 @@ public class MembershipService {
     private final TripRepository tripRepository;
     private final UserRepository userRepository;
     private final InvitationRepository invitationRepository;
+    private final VoteRepository voteRepository;
 
     @Transactional
     public TripMember changeRole(Long tripId, Long targetUserId, String newRole, Long requesterId) {
@@ -39,6 +40,7 @@ public class MembershipService {
         }
         TripMember member = tripMemberRepository.findByTripIdAndUserId(tripId, targetUserId)
                 .orElseThrow(() -> new IllegalArgumentException("Member not found"));
+        voteRepository.deleteByUserIdAndTripId(targetUserId, tripId);
         tripMemberRepository.delete(member);
     }
 
@@ -60,6 +62,7 @@ public class MembershipService {
         if ("OWNER".equals(member.getRole())) {
             throw new IllegalArgumentException("Owner must transfer ownership before leaving");
         }
+        voteRepository.deleteByUserIdAndTripId(userId, tripId);
         tripMemberRepository.delete(member);
     }
 

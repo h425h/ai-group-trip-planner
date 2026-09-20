@@ -206,6 +206,25 @@ public class TripController {
         }
     }
 
+    @PostMapping("/{id}/itinerary/{stopId}/replace")
+    public ResponseEntity<?> replaceItineraryItem(@PathVariable Long id, @PathVariable Long stopId,
+            @RequestBody Map<String, String> body, HttpSession session) {
+        try {
+            Long userId = getUserId(session);
+            assertNotViewer(id, userId);
+            String hint = body.get("hint");
+            String previouslyRejected = body.get("previouslyRejected");
+            ItineraryStop replaced = tripService.replaceItineraryItem(id, stopId, hint, previouslyRejected);
+            return ResponseEntity.ok(replaced);
+        } catch (GeminiOverloadedException e) {
+            return ResponseEntity.status(503).body(Map.of("error", e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(401).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
     @PostMapping("/{id}/itinerary/propose")
     public ResponseEntity<?> proposeActivity(@PathVariable Long id, @RequestBody Map<String, String> body, HttpSession session) {
         try {
@@ -509,7 +528,17 @@ public class TripController {
     public ResponseEntity<?> getChatMessages(@PathVariable Long id, HttpSession session) {
         try {
             getUserId(session);
-            return ResponseEntity.ok(chatMessageRepository.findByTripIdOrderByCreatedAtAsc(id));
+            List<ChatMessage> msgs = chatMessageRepository.findByTripIdOrderByCreatedAtAsc(id);
+            Map<Long, com.example.demo.model.User> userCache = new java.util.HashMap<>();
+            for (ChatMessage msg : msgs) {
+                com.example.demo.model.User sender = userCache.computeIfAbsent(msg.getSenderId(),
+                        uid -> userRepository.findById(uid).orElse(null));
+                if (sender != null) {
+                    msg.setSenderProfilePicture(sender.getProfilePicture());
+                    msg.setSenderAvatarColor(sender.getAvatarColor());
+                }
+            }
+            return ResponseEntity.ok(msgs);
         } catch (IllegalStateException e) {
             return ResponseEntity.status(401).body(Map.of("error", e.getMessage()));
         }
@@ -533,6 +562,8 @@ public class TripController {
                     .content(content)
                     .build();
             msg = chatMessageRepository.save(msg);
+            msg.setSenderProfilePicture(user.getProfilePicture());
+            msg.setSenderAvatarColor(user.getAvatarColor());
             return ResponseEntity.ok(msg);
         } catch (IllegalStateException e) {
             return ResponseEntity.status(401).body(Map.of("error", e.getMessage()));

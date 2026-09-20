@@ -111,10 +111,10 @@ function showConfirm({ icon, title, desc, extra, btnText, btnClass, onConfirm })
         $('confirmYes').style.borderColor = '';
         $('confirmYes').className = 'btn ' + btnClass;
     } else {
-        $('confirmYes').style.background = '#fef2f2';
-        $('confirmYes').style.color = '#d85b47';
-        $('confirmYes').style.borderColor = '#d85b47';
-        $('confirmYes').className = 'btn';
+        $('confirmYes').style.background = '';
+        $('confirmYes').style.color = '';
+        $('confirmYes').style.borderColor = '';
+        $('confirmYes').className = 'btn btn-danger-soft';
     }
     $('confirmModal').classList.remove('hidden');
     $('confirmYes').onclick = () => { $('confirmModal').classList.add('hidden'); onConfirm(); };
@@ -500,8 +500,8 @@ if ($('accountBtn')) {
 }
 if ($('accountClose')) $('accountClose').onclick = () => $('accountModal').classList.add('hidden');
 
-if ($('avatarPreview')) {
-    $('avatarPreview').onclick = () => {
+if ($('avatarWrap')) {
+    $('avatarWrap').onclick = () => {
         $('avatarColorPicker').classList.toggle('hidden');
     };
 }
@@ -821,6 +821,8 @@ function showTab(tab) {
 }
 
 // --- Inspirations ---
+let aiRejectedNames = [];
+
 function showAiResults(stops) {
     const area = document.getElementById('aiResults');
     if (!area) return;
@@ -829,9 +831,9 @@ function showAiResults(stops) {
         return;
     }
     const confBadge = (c) => {
-        if (c === 'HIGH') return '<span style="background:#e8f5e9;color:#2e7d32;font-size:10px;padding:2px 8px;border-radius:20px;font-weight:600">HIGH</span>';
-        if (c === 'MEDIUM') return '<span style="background:#fff3e0;color:#e65100;font-size:10px;padding:2px 8px;border-radius:20px;font-weight:600">MEDIUM</span>';
-        return '<span style="background:#fce4ec;color:#c62828;font-size:10px;padding:2px 8px;border-radius:20px;font-weight:600">NEEDS REVIEW</span>';
+        if (c === 'HIGH') return '<span class="conf-badge conf-high">HIGH</span>';
+        if (c === 'MEDIUM') return '<span class="conf-badge conf-medium">MEDIUM</span>';
+        return '<span class="conf-badge conf-low">NEEDS REVIEW</span>';
     };
     const catLabel = (cat) => {
         if (cat === 'FOOD') return 'Food';
@@ -848,7 +850,8 @@ function showAiResults(stops) {
         if (s.estimatedCostPerPerson === 0) return '<span style="color:#2e7d32;font-weight:600;font-size:11px">Free</span>';
         return '';
     };
-    const totalCost = stops.reduce((sum, s) => sum + (s.estimatedCostPerPerson || 0), 0);
+    const totalCost = stops.filter(s => !s._removed).reduce((sum, s) => sum + (s.estimatedCostPerPerson || 0), 0);
+    const activeStops = stops.filter(s => !s._removed);
     const currency = stops[0]?.currency || 'USD';
     const sym = currency === 'AUD' ? 'A$' : currency === 'EUR' ? '€' : currency === 'GBP' ? '£' : currency === 'JPY' ? '¥' : '$';
 
@@ -864,19 +867,86 @@ function showAiResults(stops) {
         </div>`;
     };
 
-    area.innerHTML = `<p class="muted" style="font-size:12px;font-weight:600;margin-bottom:8px">GENERATED ${stops.length} EVENT${stops.length !== 1 ? 'S' : ''}${totalCost > 0 ? ` · Est. ${sym}${Math.round(totalCost)}/pp total` : ''}</p>` +
-        stops.map(s => `<div style="background:var(--card);border:1.5px solid ${s.locationWarning ? '#fbbf24' : 'var(--border)'};border-radius:12px;padding:12px 14px">
+    area.innerHTML = `<p class="muted" style="font-size:12px;font-weight:600;margin-bottom:8px">GENERATED ${activeStops.length} EVENT${activeStops.length !== 1 ? 'S' : ''}${totalCost > 0 ? ` · Est. ${sym}${Math.round(totalCost)}/pp total` : ''}</p>` +
+        stops.map((s, i) => {
+            if (s._removed) return `<div data-ai-idx="${i}" style="background:var(--card);border:1.5px dashed var(--border);border-radius:12px;padding:12px 14px;opacity:0.4;text-align:center">
+                <span class="muted" style="font-size:12px">Removed</span>
+                <button class="ai-undo-btn btn" style="font-size:11px;padding:2px 10px;margin-left:8px" data-idx="${i}">Undo</button>
+            </div>`;
+            return `<div data-ai-idx="${i}" style="background:var(--card);border:1.5px solid ${s.locationWarning ? '#fbbf24' : 'var(--border)'};border-radius:12px;padding:12px 14px">
             <div style="display:flex;align-items:center;gap:10px">
                 <span class="${catClass(s.category)}" style="font-size:11px;padding:4px 8px;border-radius:8px;font-weight:700">${catLabel(s.category)}</span>
                 <div style="flex:1;min-width:0">
-                    <div style="font-weight:600;font-size:13px">${s.name}${s.suggestedCity ? ` <span class="muted" style="font-size:11px;font-weight:400">(${s.suggestedCity})</span>` : ''}${s.dayNumber ? ` <span class="muted" style="font-size:10px;font-weight:400">Day ${s.dayNumber}</span>` : ''}</div>
+                    <div style="font-weight:600;font-size:13px">${escapeHtml(s.name)}${s.suggestedCity ? ` <span class="muted" style="font-size:11px;font-weight:400">(${escapeHtml(s.suggestedCity)})</span>` : ''}${s.dayNumber ? ` <span class="muted" style="font-size:10px;font-weight:400">Day ${s.dayNumber}</span>` : ''}</div>
                     <div class="muted" style="font-size:11px;margin-top:2px">${s.time || ''}${s.duration ? ' · ' + s.duration + 'min' : ''}${costHtml(s) ? ' · ' + costHtml(s) : ''}</div>
                 </div>
                 ${confBadge(s.confidence)}
             </div>
             ${locationWarn(s)}
-        </div>`).join('') +
+            <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
+                <button class="ai-remove-btn btn" style="font-size:11px;padding:4px 10px;color:var(--danger)" data-idx="${i}">Remove</button>
+                <button class="ai-replace-btn btn" style="font-size:11px;padding:4px 10px" data-idx="${i}">New suggestion</button>
+                <input class="ai-hint-input" data-idx="${i}" placeholder="Optional: what instead?" style="flex:1;font-size:11px;padding:4px 10px;border:1.5px solid var(--border);border-radius:8px;min-width:100px;display:none">
+            </div>
+        </div>`;
+        }).join('') +
         '<p class="muted" style="font-size:11px;text-align:center;margin-top:8px">Events added as proposed. Move or edit them in the Itinerary tab.</p>';
+
+    area.querySelectorAll('.ai-remove-btn').forEach(btn => {
+        btn.onclick = async () => {
+            const idx = parseInt(btn.dataset.idx);
+            const stop = stops[idx];
+            stop._removed = true;
+            aiRejectedNames.push(stop.name);
+            if (stop.id) {
+                try { await api('/api/trips/itinerary/' + stop.id, { method: 'DELETE' }); await refreshTrip(); } catch(e) {}
+            }
+            showAiResults(stops);
+        };
+    });
+
+    area.querySelectorAll('.ai-undo-btn').forEach(btn => {
+        btn.onclick = async () => {
+            const idx = parseInt(btn.dataset.idx);
+            stops[idx]._removed = false;
+            const name = stops[idx].name;
+            aiRejectedNames = aiRejectedNames.filter(n => n !== name);
+            showAiResults(stops);
+        };
+    });
+
+    area.querySelectorAll('.ai-replace-btn').forEach(btn => {
+        btn.onclick = async () => {
+            const idx = parseInt(btn.dataset.idx);
+            const hintInput = area.querySelector(`.ai-hint-input[data-idx="${idx}"]`);
+            if (hintInput && hintInput.style.display === 'none') {
+                hintInput.style.display = '';
+                hintInput.focus();
+                btn.textContent = 'Go';
+                return;
+            }
+            const stop = stops[idx];
+            const hint = hintInput ? hintInput.value.trim() : '';
+            aiRejectedNames.push(stop.name);
+            btn.classList.add('loading'); btn.disabled = true; btn.textContent = 'Thinking...';
+            try {
+                if (stop.id) {
+                    const replaced = await api('/api/trips/' + tripDetail.trip.id + '/itinerary/' + stop.id + '/replace', {
+                        method: 'POST',
+                        body: JSON.stringify({ hint: hint || null, previouslyRejected: aiRejectedNames.join(', ') })
+                    });
+                    stops[idx] = { ...replaced, _removed: false };
+                    await refreshTrip();
+                    say('Replaced with: ' + replaced.name);
+                } else {
+                    say('Item has no ID — save to itinerary first');
+                }
+            } catch(e) { say(e.message); }
+            btn.classList.remove('loading'); btn.disabled = false; btn.textContent = 'New suggestion';
+            if (hintInput) { hintInput.style.display = 'none'; hintInput.value = ''; }
+            showAiResults(stops);
+        };
+    });
 }
 
 async function handleSmartAdd(tripId, type, content, metadata, btn, c) {
@@ -910,6 +980,7 @@ async function handleSmartAdd(tripId, type, content, metadata, btn, c) {
             say(result.aiError);
         } else if (result.generatedStops && result.generatedStops.length > 0) {
             lastAiResults = result.generatedStops;
+            aiRejectedNames = [];
             say(`Added! Gemini created ${result.generatedStops.length} event${result.generatedStops.length !== 1 ? 's' : ''}`);
         } else if (result.aiAvailable) {
             lastAiResults = [];
@@ -977,7 +1048,7 @@ function renderInspire(c) {
         </div>
       </div>
       ${!isViewer() ? `
-      <div class="panel" style="background: linear-gradient(180deg, #fff, #fff9f5);">
+      <div class="panel ai-panel">
         ${aiAvailable ? `
         <h3>AI Suggestions</h3>
         <p class="muted">Add an inspiration and Gemini will extract specific activities and place them on your itinerary as confirmed picks.</p>
@@ -1309,8 +1380,8 @@ function renderItinerary(c) {
         return '<span style="color:#ff9800;font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:0.3px">Proposed</span>';
     }
     function sourceBadge(source) {
-        if (source === 'AI') return '<span style="font-size:10px;font-weight:600;color:#7b1fa2;background:#f3e5f5;padding:2px 6px;border-radius:4px">AI fill</span>';
-        return '<span style="font-size:10px;font-weight:600;color:#1565c0;background:#e3f2fd;padding:2px 6px;border-radius:4px">Your pick</span>';
+        if (source === 'AI') return '<span class="source-badge source-ai">AI fill</span>';
+        return '<span class="source-badge source-user">Your pick</span>';
     }
     function fmtTime(t) {
         if (!t) return '';
@@ -1504,7 +1575,7 @@ function renderItinerary(c) {
             ${!isViewer() ? `
             <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">
               <button id="saveEdit" class="btn primary" style="flex:1;padding:10px 16px;font-size:13px">Save changes</button>
-              ${sel.status !== 'CONFIRMED' ? `<button id="confirmItem" class="btn" style="background:#e8f5e9;border-color:#2e7d32;color:#2e7d32;padding:10px 16px;font-size:13px">Confirm</button>` : `<button id="unconfirmItem" class="btn" style="background:#fff3e0;border-color:#e65100;color:#e65100;padding:10px 16px;font-size:13px">Unconfirm</button>`}
+              ${sel.status !== 'CONFIRMED' ? `<button id="confirmItem" class="btn btn-confirm" style="padding:10px 16px;font-size:13px">Confirm</button>` : `<button id="unconfirmItem" class="btn btn-unconfirm" style="padding:10px 16px;font-size:13px">Unconfirm</button>`}
               <button id="deleteItem" class="btn" style="color:var(--danger);padding:10px 16px;font-size:13px">Delete</button>
             </div>
             ` : ''}
@@ -1947,8 +2018,11 @@ async function renderChat(c) {
         }
         return msgs.map(m => {
             const mine = m.senderId === currentUser.id;
+            const avatar = m.senderProfilePicture
+                ? `<img src="${m.senderProfilePicture}" class="chat-avatar" style="object-fit:cover">`
+                : `<div class="chat-avatar" ${m.senderAvatarColor ? `style="background:${m.senderAvatarColor}"` : ''}>${initials(m.senderName)}</div>`;
             return `<div class="chat-msg ${mine ? 'mine' : ''}">
-              <div class="chat-avatar">${initials(m.senderName)}</div>
+              ${avatar}
               <div>
                 ${!mine ? `<div class="chat-sender">${escapeHtml(m.senderName)}</div>` : ''}
                 <div class="chat-bubble">${escapeHtml(m.content)}</div>
@@ -1995,8 +2069,11 @@ async function renderChat(c) {
         const div = document.createElement('div');
         div.className = `chat-msg ${mine ? 'mine' : ''}`;
         div.dataset.msgId = m.id;
+        const avatar = m.senderProfilePicture
+            ? `<img src="${m.senderProfilePicture}" class="chat-avatar" style="object-fit:cover">`
+            : `<div class="chat-avatar" ${m.senderAvatarColor ? `style="background:${m.senderAvatarColor}"` : ''}>${initials(m.senderName)}</div>`;
         div.innerHTML = `
-          <div class="chat-avatar">${initials(m.senderName)}</div>
+          ${avatar}
           <div>
             ${!mine ? `<div class="chat-sender">${escapeHtml(m.senderName)}</div>` : ''}
             <div class="chat-bubble">${escapeHtml(m.content)}</div>

@@ -523,6 +523,59 @@ public class TripService {
         }
     }
 
+    @Transactional
+    public ItineraryStop replaceItineraryItem(Long tripId, Long stopId, String userHint, String previouslyRejected) {
+        Trip trip = tripRepository.findById(tripId)
+                .orElseThrow(() -> new IllegalArgumentException("Trip not found"));
+        ItineraryStop old = itineraryStopRepository.findById(stopId)
+                .orElseThrow(() -> new IllegalArgumentException("Stop not found"));
+
+        String itemDesc = (old.getTime() != null ? old.getTime() : "TBD") + ": " + old.getName()
+                + " [" + old.getCategory() + "]"
+                + (old.getDuration() != null ? " (" + old.getDuration() + "min)" : "");
+
+        List<ItineraryStop> dayStops = itineraryStopRepository.findByTripIdAndDayNumberOrderByOrderIndex(tripId, old.getDayNumber());
+        StringBuilder existingDesc = new StringBuilder();
+        for (ItineraryStop s : dayStops) {
+            if (!s.getId().equals(stopId)) {
+                existingDesc.append("- ").append(s.getTime() != null ? s.getTime() : "TBD").append(": ")
+                        .append(s.getName()).append(" [").append(s.getCategory()).append("]\n");
+            }
+        }
+
+        String city = getCityForDay(tripId, old.getDayNumber(), trip.getCity());
+        String currency = extractCurrency(trip.getBudget());
+
+        String json = geminiService.suggestReplacement(city, old.getDayNumber(), itemDesc, userHint,
+                existingDesc.toString(), previouslyRejected, currency);
+        if (json == null) throw new IllegalStateException("AI unavailable");
+
+        try {
+            String cleaned = json.replaceAll("^```json\\s*", "").replaceAll("```\\s*$", "").strip();
+            Map<String, Object> item = objectMapper.readValue(cleaned, new TypeReference<>() {});
+            old.setName(stripEmojis(truncate((String) item.getOrDefault("name", "Activity"), 80)));
+            old.setNote(stripEmojis((String) item.getOrDefault("note", "")));
+            old.setCategory((String) item.getOrDefault("category", old.getCategory()));
+            old.setTime((String) item.getOrDefault("time", old.getTime()));
+            old.setStatus("PROPOSED");
+            Integer duration = item.get("duration") instanceof Number nd ? nd.intValue() : null;
+            if (duration != null) old.setDuration(duration);
+            Double cost = item.get("estimatedCostPerPerson") instanceof Number nc ? nc.doubleValue() : null;
+            if (cost != null) old.setEstimatedCostPerPerson(cost);
+            Double lat = item.get("latitude") instanceof Number nl ? nl.doubleValue() : null;
+            Double lng = item.get("longitude") instanceof Number nlg ? nlg.doubleValue() : null;
+            if (lat != null) old.setLatitude(lat);
+            if (lng != null) old.setLongitude(lng);
+            if (old.getTime() != null && old.getDuration() != null) {
+                LocalTime start = LocalTime.parse(old.getTime(), DateTimeFormatter.ofPattern("HH:mm"));
+                old.setEndTime(start.plusMinutes(old.getDuration()).format(DateTimeFormatter.ofPattern("HH:mm")));
+            }
+            return itineraryStopRepository.save(old);
+        } catch (Exception e) {
+            throw new IllegalStateException("Failed to parse AI replacement: " + e.getMessage());
+        }
+    }
+
     private void markInspirationsUsed(List<Inspiration> inspirations) {
         for (Inspiration insp : inspirations) {
             if ("COMPLETE".equals(insp.getProcessingStatus())) {

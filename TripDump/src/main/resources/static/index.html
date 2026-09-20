@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>TripDump | Trip Planning Reimagined</title>
-  <link rel="stylesheet" href="style.css?v=24">
+  <link rel="stylesheet" href="style.css?v=25">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
@@ -116,7 +116,10 @@
       <p class="muted" style="margin-bottom:25px">Update your personal information. Changes save automatically.</p>
 
       <div style="display:flex; align-items:center; gap:16px; margin-bottom:20px">
-        <div id="avatarPreview" style="width:56px; height:56px; min-width:56px; border-radius:50%; display:grid; place-items:center; font-weight:700; font-size:20px; color:#fff; cursor:pointer" title="Click to change colour"></div>
+        <div style="position:relative; cursor:pointer" id="avatarWrap">
+          <div id="avatarPreview" style="width:56px; height:56px; min-width:56px; border-radius:50%; display:grid; place-items:center; font-weight:700; font-size:20px; color:#fff" title="Click to change photo"></div>
+          <div class="avatar-edit-badge" title="Change photo">&#9998;</div>
+        </div>
         <div style="flex:1">
           <label class="muted" style="margin-bottom:4px">Name</label>
           <input id="accountName" placeholder="Name" style="margin-bottom:0">
@@ -135,7 +138,7 @@
             Choose file
             <input type="file" id="avatarUpload" accept="image/*" style="display:none">
           </label>
-          <button id="removeAvatar" class="btn hidden" style="font-size:12px; padding:6px 14px; background:#fef2f2; color:#d85b47; border-color:#d85b47">Remove</button>
+          <button id="removeAvatar" class="btn btn-danger-soft hidden" style="font-size:12px; padding:6px 14px">Remove</button>
         </div>
       </div>
 
@@ -230,7 +233,7 @@
 
       <div style="margin-top:16px; padding-top:20px; border-top:1px solid var(--border)">
         <p class="muted" style="margin-bottom:10px">Danger zone</p>
-        <button id="deleteAccount" class="btn wide" style="background:#fef2f2; color:#d85b47; border-color:#d85b47">Delete my account</button>
+        <button id="deleteAccount" class="btn btn-danger-soft wide">Delete my account</button>
       </div>
     </div>
   </div>
@@ -386,7 +389,7 @@
       </div>
       <div style="margin-top:30px; padding-top:20px; border-top:1px solid var(--border)">
         <p class="muted" style="margin-bottom:10px">Danger zone</p>
-        <button id="deleteTrip" class="btn wide" style="background:#fef2f2; color:#d85b47; border-color:#d85b47">Delete this trip</button>
+        <button id="deleteTrip" class="btn btn-danger-soft wide">Delete this trip</button>
       </div>
     </div>
   </div>
@@ -400,7 +403,7 @@
       <div id="confirmExtra"></div>
       <div class="modal-actions" style="justify-content:center">
         <button id="confirmNo" class="btn">Cancel</button>
-        <button id="confirmYes" class="btn" style="background:#fef2f2; color:#d85b47; border-color:#d85b47"></button>
+        <button id="confirmYes" class="btn btn-danger-soft"></button>
       </div>
     </div>
   </div>
@@ -442,6 +445,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.min.js"></script>
-  <script src="app.js?v=27"></script>
+  <script src="app.js?v=28"></script>
 </body>
 </html>

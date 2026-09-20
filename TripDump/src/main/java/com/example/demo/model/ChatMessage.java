@@ -30,4 +30,10 @@ public class ChatMessage {
 
     @Builder.Default
     private LocalDateTime createdAt = LocalDateTime.now();
+
+    @Transient
+    private String senderProfilePicture;
+
+    @Transient
+    private String senderAvatarColor;
 }
