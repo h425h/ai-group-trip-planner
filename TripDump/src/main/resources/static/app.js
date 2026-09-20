@@ -62,6 +62,99 @@ function catClass(cat) {
     return 'cat-activity';
 }
 
+const CATEGORY_OPTIONS = [
+    { value: 'ACTIVITY', label: 'Activity', class: 'cat-activity' },
+    { value: 'FOOD', label: 'Food', class: 'cat-food' },
+    { value: 'STAY', label: 'Stay', class: 'cat-stay' },
+    { value: 'TRANSPORT', label: 'Transport', class: 'cat-transport' },
+    { value: 'MISC', label: 'Misc', class: 'cat-misc' }
+];
+
+function getCatLabel(cat) {
+    const c = (cat || '').toUpperCase();
+    const opt = CATEGORY_OPTIONS.find(o => o.value === c);
+    return opt ? opt.label : 'Activity';
+}
+
+function renderCustomCategoryDropdown(id, selectedValue, disabled = false) {
+    const val = (selectedValue || 'ACTIVITY').toUpperCase();
+    const current = CATEGORY_OPTIONS.find(o => o.value === val) || CATEGORY_OPTIONS[0];
+    return `
+      <div class="custom-select-wrap" id="${id}Wrap" style="margin:6px 0 10px">
+        <input type="hidden" id="${id}" value="${current.value}">
+        <button type="button" class="custom-select-trigger" id="${id}Trigger" ${disabled ? 'disabled' : ''}>
+          <span class="custom-select-val">
+            <span class="cat-pill ${current.class}">${current.label}</span>
+          </span>
+          <svg class="custom-select-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
+        <div class="custom-select-list hidden" id="${id}List">
+          ${CATEGORY_OPTIONS.map(opt => `
+            <button type="button" class="custom-select-item ${opt.value === current.value ? 'active' : ''}" data-value="${opt.value}">
+              <span class="cat-pill ${opt.class}">${opt.label}</span>
+            </button>
+          `).join('')}
+        </div>
+      </div>
+    `;
+}
+
+function setupCustomCategoryDropdown(id) {
+    const wrap = $(id + 'Wrap');
+    const trigger = $(id + 'Trigger');
+    const list = $(id + 'List');
+    const input = $(id);
+    if (!wrap || !trigger || !list || !input) return;
+
+    trigger.onclick = (e) => {
+        e.stopPropagation();
+        document.querySelectorAll('.custom-select-wrap.open').forEach(w => {
+            if (w !== wrap) {
+                w.classList.remove('open');
+                w.querySelector('.custom-select-list')?.classList.add('hidden');
+            }
+        });
+        const isOpen = wrap.classList.contains('open');
+        if (isOpen) {
+            wrap.classList.remove('open');
+            list.classList.add('hidden');
+        } else {
+            wrap.classList.add('open');
+            list.classList.remove('hidden');
+        }
+    };
+
+    list.querySelectorAll('.custom-select-item').forEach(btn => {
+        btn.onclick = (e) => {
+            e.stopPropagation();
+            const val = btn.dataset.value;
+            input.value = val;
+            const opt = CATEGORY_OPTIONS.find(o => o.value === val);
+            if (opt) {
+                const valContainer = trigger.querySelector('.custom-select-val');
+                if (valContainer) {
+                    valContainer.innerHTML = `<span class="cat-pill ${opt.class}">${opt.label}</span>`;
+                }
+            }
+            list.querySelectorAll('.custom-select-item').forEach(b => {
+                b.classList.toggle('active', b.dataset.value === val);
+            });
+            wrap.classList.remove('open');
+            list.classList.add('hidden');
+        };
+    });
+}
+
+document.addEventListener('click', (e) => {
+    if (!e.target.closest('.custom-select-wrap')) {
+        document.querySelectorAll('.custom-select-wrap.open').forEach(w => {
+            w.classList.remove('open');
+            w.querySelector('.custom-select-list')?.classList.add('hidden');
+        });
+    }
+});
+
+
 // --- Leg helpers (multi-city trips) ---
 function addLegRow(containerId, city, startDay, endDay) {
     const container = $(containerId);
@@ -1754,13 +1847,7 @@ function renderItinerary(c) {
               </div>
               <div>
                 <label class="muted" style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">Category</label>
-                <select id="editCat" style="padding:10px;border-radius:10px;border:1.5px solid var(--border);width:120px;font-size:13px;margin:6px 0 10px">
-                  <option value="ACTIVITY" ${sel.category === 'ACTIVITY' ? 'selected' : ''}>Activity</option>
-                  <option value="FOOD" ${sel.category === 'FOOD' ? 'selected' : ''}>Food</option>
-                  <option value="STAY" ${sel.category === 'STAY' ? 'selected' : ''}>Stay</option>
-                  <option value="TRANSPORT" ${sel.category === 'TRANSPORT' ? 'selected' : ''}>Transport</option>
-                  <option value="MISC" ${sel.category === 'MISC' ? 'selected' : ''}>Misc</option>
-                </select>
+                ${renderCustomCategoryDropdown('editCat', sel.category, isViewer())}
               </div>
             </div>
             <div style="display:flex;gap:12px;margin-top:12px">
@@ -1810,9 +1897,7 @@ function renderItinerary(c) {
               </div>
               <div>
                 <label class="muted" style="font-size:12px;font-weight:600;display:block;margin-bottom:4px">Category</label>
-                <select id="propCat" style="padding:10px;border-radius:10px;border:1.5px solid var(--border);width:120px;font-size:13px;margin:6px 0 10px">
-                  <option value="ACTIVITY">Activity</option><option value="FOOD">Food</option><option value="STAY">Stay</option><option value="TRANSPORT">Transport</option><option value="MISC">Misc</option>
-                </select>
+                ${renderCustomCategoryDropdown('propCat', 'ACTIVITY', false)}
               </div>
             </div>
             <div style="display:flex;gap:12px;margin-top:12px">
@@ -1840,6 +1925,9 @@ function renderItinerary(c) {
         $('proposeToggle').classList.toggle('open');
         $('proposeBody').classList.toggle('hidden');
     };
+
+    setupCustomCategoryDropdown('editCat');
+    setupCustomCategoryDropdown('propCat');
 
     // Day pills
     document.querySelectorAll('.day-pill').forEach(b => b.onclick = () => {
@@ -2092,7 +2180,6 @@ async function showTravelTips(c) {
             tips = JSON.parse(res.tips);
             travelTipsCache[tid] = tips;
         }
-        const icons = { visa: '🛂', currency: '💱', tipping: '💰', safety: '🛡️', phrases: '🗣️', transport: '🚌', weather: '🌤️', culture: '🎭' };
         const titles = { visa: 'Visa & Entry', currency: 'Currency & Payment', tipping: 'Tipping', safety: 'Safety', phrases: 'Key Phrases', transport: 'Getting Around', weather: 'Climate & Packing', culture: 'Culture & Etiquette' };
         c.innerHTML = `
             <div style="margin-bottom:16px;display:flex;justify-content:space-between;align-items:center">
@@ -2101,7 +2188,7 @@ async function showTravelTips(c) {
             </div>
             <div class="tips-grid">${Object.entries(tips).map(([key, val]) => `
                 <div class="tip-card">
-                    <h4>${icons[key] || '📌'} ${titles[key] || key}</h4>
+                    <h4>${titles[key] || key}</h4>
                     <p>${val}</p>
                 </div>`).join('')}
             </div>`;
