@@ -52,6 +52,21 @@ public class NotificationService {
                 .type(type)
                 .message(message)
                 .build());
+        trimNotifications(user.getId(), 10);
+    }
+
+    @Transactional
+    public void trimNotifications(Long userId, int maxCount) {
+        List<Notification> all = notificationRepository.findByUserIdOrderByCreatedAtDesc(userId);
+        if (all.size() > maxCount) {
+            List<Notification> toDelete = all.subList(maxCount, all.size());
+            notificationRepository.deleteAll(toDelete);
+        }
+    }
+
+    @Transactional
+    public void clearAll(Long userId) {
+        notificationRepository.deleteByUserId(userId);
     }
 
     public void notifyTripMembers(Trip trip, Long excludeUserId, String type, String message) {

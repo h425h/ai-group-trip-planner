@@ -585,20 +585,6 @@ public class TripController {
         }
     }
 
-    // --- Itinerary Reorder ---
-
-    @PutMapping("/{id}/itinerary/reorder")
-    public ResponseEntity<?> reorderItinerary(@PathVariable Long id, @RequestBody List<Map<String, Object>> moves, HttpSession session) {
-        try {
-            Long userId = getUserId(session);
-            assertNotViewer(id, userId);
-            tripService.reorderItinerary(id, moves);
-            return ResponseEntity.ok(Map.of("message", "Reordered"));
-        } catch (IllegalStateException e) {
-            return ResponseEntity.status(401).body(Map.of("error", e.getMessage()));
-        }
-    }
-
     // --- AI Travel Tips ---
 
     @PostMapping("/{id}/travel-tips")
@@ -641,15 +627,25 @@ public class TripController {
             }
             double lat = results.get(0).get("latitude").doubleValue();
             double lon = results.get(0).get("longitude").doubleValue();
+            java.time.LocalDate today = java.time.LocalDate.now();
+            java.time.LocalDate tripStart = java.time.LocalDate.parse(trip.getRawStartDate());
+            java.time.LocalDate tripEnd = java.time.LocalDate.parse(trip.getRawEndDate());
+            java.time.LocalDate forecastStart = tripStart.isBefore(today) ? today : tripStart;
+            java.time.LocalDate maxForecast = today.plusDays(16);
+            java.time.LocalDate forecastEnd = tripEnd.isAfter(maxForecast) ? maxForecast : tripEnd;
+            if (forecastStart.isAfter(forecastEnd)) {
+                return ResponseEntity.ok(Map.of("available", false, "reason", "Trip dates are outside the forecast window"));
+            }
             String weatherUrl = "https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon +
                     "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weathercode" +
-                    "&start_date=" + trip.getRawStartDate() + "&end_date=" + trip.getRawEndDate() +
+                    "&start_date=" + forecastStart + "&end_date=" + forecastEnd +
                     "&timezone=auto";
             HttpResponse<String> wxRes = client.send(
                     HttpRequest.newBuilder().uri(URI.create(weatherUrl)).GET().build(),
                     HttpResponse.BodyHandlers.ofString());
             Map<String, Object> weatherData = om.readValue(wxRes.body(), new tools.jackson.core.type.TypeReference<Map<String, Object>>() {});
             weatherData.put("available", true);
+            weatherData.put("tripStartDate", trip.getRawStartDate());
             return ResponseEntity.ok(weatherData);
         } catch (IllegalStateException e) {
             return ResponseEntity.status(401).body(Map.of("error", e.getMessage()));

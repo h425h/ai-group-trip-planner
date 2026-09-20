@@ -299,8 +299,10 @@ async function enterApp() {
     await renderDashboard();
     injectNotifBell();
     pollNotifications();
+    pollFriendBadge();
     if (notifInterval) clearInterval(notifInterval);
     notifInterval = setInterval(pollNotifications, 10000);
+    setInterval(pollFriendBadge, 30000);
 }
 
 // --- Notification System ---
@@ -366,12 +368,14 @@ function notifTimeAgo(ts) {
 function notifTypeClass(type) {
     if (type === 'INVITATION') return 'notif-type-invite';
     if (type === 'CHAT_MENTION') return 'notif-type-chat';
+    if (type === 'FRIEND_REQUEST') return 'notif-type-friend';
     return 'notif-type-itinerary';
 }
 
 function notifTypeLabel(type) {
     if (type === 'INVITATION') return 'Invite';
     if (type === 'CHAT_MENTION') return 'Mention';
+    if (type === 'FRIEND_REQUEST') return 'Friend';
     return 'Update';
 }
 
@@ -427,9 +431,9 @@ function renderNotifPanel(panel, invitations, notifications) {
             return;
         }
         const unreadExist = notifications.some(n => !n.read);
-        content.innerHTML = (unreadExist ? '<button id="markAllRead" style="background:none;border:none;color:var(--primary);font-size:11px;font-weight:600;cursor:pointer;margin-bottom:8px;padding:0">Mark all read</button>' : '') +
-            notifications.slice(0, 30).map(n => `
-                <div class="notif-history-item ${n.read ? '' : 'unread'}" data-nid="${n.id}" ${n.notifTripId ? `data-trip-id="${n.notifTripId}"` : ''} style="cursor:${n.notifTripId ? 'pointer' : 'default'}">
+        content.innerHTML = `<div style="display:flex;gap:12px;margin-bottom:8px">${unreadExist ? '<button id="markAllRead" style="background:none;border:none;color:var(--primary);font-size:11px;font-weight:600;cursor:pointer;padding:0">Mark all read</button>' : ''}${notifications.length ? '<button id="clearAllNotifs" style="background:none;border:none;color:var(--danger);font-size:11px;font-weight:600;cursor:pointer;padding:0">Clear all</button>' : ''}</div>` +
+            notifications.map(n => `
+                <div class="notif-history-item ${n.read ? '' : 'unread'}" data-nid="${n.id}" data-type="${n.type}" ${n.notifTripId ? `data-trip-id="${n.notifTripId}"` : ''} style="cursor:${n.notifTripId || n.type === 'FRIEND_REQUEST' ? 'pointer' : 'default'}">
                     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
                         <span class="notif-type ${notifTypeClass(n.type)}">${notifTypeLabel(n.type)}</span>
                         ${n.notifTripName ? `<span class="muted" style="font-size:11px">${n.notifTripName}</span>` : ''}
@@ -444,6 +448,13 @@ function renderNotifPanel(panel, invitations, notifications) {
                 pollNotifications();
             };
         }
+        if (content.querySelector('#clearAllNotifs')) {
+            content.querySelector('#clearAllNotifs').onclick = async (e) => {
+                e.stopPropagation();
+                await api('/api/notifications', { method: 'DELETE' });
+                pollNotifications();
+            };
+        }
         content.querySelectorAll('.notif-history-item').forEach(el => el.onclick = async (e) => {
             e.stopPropagation();
             if (el.classList.contains('unread')) {
@@ -451,7 +462,10 @@ function renderNotifPanel(panel, invitations, notifications) {
                 el.classList.remove('unread');
                 pollNotifications();
             }
-            if (el.dataset.tripId) {
+            if (el.dataset.type === 'FRIEND_REQUEST') {
+                document.getElementById('notifPanel')?.classList.add('hidden');
+                showFriendsPage();
+            } else if (el.dataset.tripId) {
                 document.getElementById('notifPanel')?.classList.add('hidden');
                 await openTrip(parseInt(el.dataset.tripId));
                 showTab('chat');
@@ -791,12 +805,13 @@ if ($('deleteAccount')) {
 // --- Brand Home ---
 if ($('brandHome')) {
     $('brandHome').onclick = async () => {
-        if (tripDetail) {
-            stopChatPolling();
-            stopTripPolling();
-            $('tripView').classList.add('hidden'); $('dashboard').classList.remove('hidden');
-            tripDetail = null; await renderDashboard();
-        }
+        stopChatPolling();
+        stopTripPolling();
+        $('tripView').classList.add('hidden');
+        $('friendsView').classList.add('hidden');
+        $('dashboard').classList.remove('hidden');
+        tripDetail = null;
+        await renderDashboard();
     };
 }
 
@@ -846,7 +861,7 @@ function stopTripPolling() {
 async function openTrip(id) {
     tripDetail = await api('/api/trips/' + id);
     try { const st = await api('/api/trips/ai/status'); aiAvailable = st.available; } catch(e) { aiAvailable = false; }
-    $('dashboard').classList.add('hidden'); $('tripView').classList.remove('hidden');
+    $('dashboard').classList.add('hidden'); $('friendsView').classList.add('hidden'); $('tripView').classList.remove('hidden');
     $('heroTitle').textContent = tripDetail.trip.title;
     $('heroMeta').textContent = `${tripDetail.trip.dates} · ${tripDetail.memberCount} travellers · ${tripDetail.trip.budget}`;
     $('editTripBtn').classList.toggle('hidden', !isOwner());
@@ -1564,11 +1579,10 @@ function renderItinerary(c) {
 
         ${conflictHtml}
 
-        <div class="timeline day-drop-zone" data-drop-day="${currentDay}">
+        <div class="timeline">
           ${stops.length ? stops.map((x, i) => `
-            <div class="stop pickStop ${i === selectedStopIndex ? 'active' : ''} ${x.status === 'DISCARDED' ? 'discarded' : ''}" data-index="${i}" data-stop-id="${x.id}" draggable="${!isViewer()}" style="${x.source === 'AI' && x.status !== 'CONFIRMED' ? 'border-left:3px dashed #7b1fa2;opacity:0.85' : x.source === 'MANUAL' ? 'border-left:3px solid #1565c0' : x.status === 'CONFIRMED' ? 'border-left:3px solid #2e7d32' : ''}">
+            <div class="stop pickStop ${i === selectedStopIndex ? 'active' : ''} ${x.status === 'DISCARDED' ? 'discarded' : ''}" data-index="${i}" data-stop-id="${x.id}" style="${x.source === 'AI' && x.status !== 'CONFIRMED' ? 'border-left:3px dashed #7b1fa2;opacity:0.85' : x.source === 'MANUAL' ? 'border-left:3px solid #1565c0' : x.status === 'CONFIRMED' ? 'border-left:3px solid #2e7d32' : ''}">
               <div style="display:flex;justify-content:space-between;align-items:flex-start">
-                ${!isViewer() ? '<div class="drag-handle" title="Drag to reorder">⠿</div>' : ''}
                 <div style="flex:1">
                   <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap">
                     <span style="font-size:13px;font-weight:700;color:var(--text-muted);min-width:65px">${fmtTime(x.time)}${x.endTime ? ' – ' + fmtTime(x.endTime) : ''}</span>
@@ -1855,74 +1869,6 @@ function renderItinerary(c) {
         flatpickr('.time-flatpickr', { enableTime: true, noCalendar: true, dateFormat: "H:i", time_24hr: false });
     }
 
-    // Drag-and-drop reorder with time adjustment
-    if (!isViewer()) {
-        let draggedId = null;
-        const GAP_MIN = 15;
-        function timeToMin(t) { if (!t) return null; const [h,m] = t.split(':').map(Number); return h * 60 + m; }
-        function minToTime(m) { const h = Math.floor(m / 60) % 24; return String(h).padStart(2,'0') + ':' + String(m % 60).padStart(2,'0'); }
-
-        document.querySelectorAll('.stop[draggable="true"]').forEach(el => {
-            el.addEventListener('dragstart', (e) => {
-                draggedId = el.dataset.stopId;
-                el.classList.add('dragging');
-                e.dataTransfer.effectAllowed = 'move';
-            });
-            el.addEventListener('dragend', () => {
-                el.classList.remove('dragging');
-                document.querySelectorAll('.drag-over').forEach(x => x.classList.remove('drag-over'));
-            });
-            el.addEventListener('dragover', (e) => {
-                e.preventDefault();
-                e.dataTransfer.dropEffect = 'move';
-                document.querySelectorAll('.drag-over').forEach(x => x.classList.remove('drag-over'));
-                el.classList.add('drag-over');
-            });
-            el.addEventListener('dragleave', () => el.classList.remove('drag-over'));
-            el.addEventListener('drop', async (e) => {
-                e.preventDefault();
-                el.classList.remove('drag-over');
-                if (!draggedId || draggedId === el.dataset.stopId) return;
-
-                const dayStops = (tripDetail.itinerary || [])
-                    .filter(s => s.dayNumber === currentDay)
-                    .sort((a,b) => (a.time || '').localeCompare(b.time || ''));
-
-                const originalFirstTime = timeToMin(dayStops[0]?.time) ?? 9 * 60;
-                const dragIdx = dayStops.findIndex(s => String(s.id) === draggedId);
-                const dropIdx = dayStops.findIndex(s => String(s.id) === el.dataset.stopId);
-                if (dragIdx < 0 || dropIdx < 0) return;
-
-                const [moved] = dayStops.splice(dragIdx, 1);
-                dayStops.splice(dropIdx, 0, moved);
-
-                const firstTime = originalFirstTime;
-                const moves = [];
-                let cursor = firstTime;
-
-                for (let i = 0; i < dayStops.length; i++) {
-                    const s = dayStops[i];
-                    const dur = s.duration || 60;
-                    const newStart = i === 0 ? firstTime : cursor;
-                    const newEnd = newStart + dur;
-                    moves.push({
-                        stopId: s.id,
-                        dayNumber: currentDay,
-                        orderIndex: i,
-                        time: minToTime(newStart),
-                        endTime: minToTime(newEnd)
-                    });
-                    cursor = newEnd + GAP_MIN;
-                }
-
-                try {
-                    await api('/api/trips/' + tripDetail.trip.id + '/itinerary/reorder', { method: 'PUT', body: JSON.stringify(moves) });
-                    await refreshTrip(); renderItinerary(c); say('Reordered');
-                } catch (err) { say(err.message); }
-            });
-        });
-    }
-
     // Load weather
     loadWeather();
 
@@ -1942,6 +1888,7 @@ async function loadWeather() {
     try {
         const data = await api('/api/trips/' + tid + '/weather');
         if (data.available) { weatherCache[tid] = data; renderWeatherStrip(strip, data); }
+        else { strip.innerHTML = ''; }
     } catch (e) {}
 }
 
@@ -1960,26 +1907,61 @@ function weatherIcon(code) {
     return '🌤️';
 }
 
+function weatherDescFromCode(code) {
+    if (code <= 1) return 'Clear skies';
+    if (code <= 3) return 'Partly cloudy';
+    if (code <= 48) return 'Foggy';
+    if (code <= 55) return 'Light drizzle';
+    if (code <= 65) return 'Rainy';
+    if (code <= 67) return 'Freezing rain';
+    if (code <= 77) return 'Snow';
+    if (code <= 82) return 'Rain showers';
+    if (code <= 86) return 'Snow showers';
+    if (code <= 99) return 'Thunderstorm';
+    return 'Fair';
+}
+
 function renderWeatherStrip(strip, data) {
     const daily = data.daily;
-    if (!daily || !daily.time) return;
-    const dayCount = getTripDayCount();
-    strip.innerHTML = `<div class="weather-strip">${daily.time.map((date, i) => {
-        const dayNum = i + 1;
-        const hi = Math.round(daily.temperature_2m_max[i]);
-        const lo = Math.round(daily.temperature_2m_min[i]);
-        const rain = daily.precipitation_probability_max?.[i] || 0;
-        const wc = daily.weathercode?.[i] || 0;
-        return `<div class="weather-day ${dayNum === currentDay ? 'active' : ''}" data-wday="${dayNum}" title="${date}">
-          <div style="font-size:10px;color:var(--text-muted)">Day ${dayNum}</div>
-          <div class="wx-icon">${weatherIcon(wc)}</div>
-          <div class="wx-temp">${hi}° / ${lo}°</div>
-          <div class="wx-rain">${rain}% rain</div>
-        </div>`;
-    }).join('')}</div>`;
-    strip.querySelectorAll('.weather-day').forEach(wd => wd.onclick = () => {
-        currentDay = Number(wd.dataset.wday); selectedStopIndex = 0; renderItinerary(document.getElementById('content'));
+    if (!daily || !daily.time) { strip.innerHTML = ''; return; }
+    const tripStart = data.tripStartDate;
+    if (!tripStart) { strip.innerHTML = ''; return; }
+
+    function dayNumForDate(dateStr) {
+        const start = new Date(tripStart + 'T00:00:00');
+        const d = new Date(dateStr + 'T00:00:00');
+        return Math.round((d - start) / (1000*60*60*24)) + 1;
+    }
+
+    const forecastMap = {};
+    daily.time.forEach((date, i) => {
+        forecastMap[dayNumForDate(date)] = {
+            date, hi: Math.round(daily.temperature_2m_max[i]), lo: Math.round(daily.temperature_2m_min[i]),
+            rain: daily.precipitation_probability_max?.[i] || 0, wc: daily.weathercode?.[i] || 0
+        };
     });
+
+    const today = new Date(); today.setHours(0,0,0,0);
+    const startD = new Date(tripStart + 'T00:00:00');
+    const todayDayNum = Math.round((today - startD) / (1000*60*60*24)) + 1;
+    const dayCount = getTripDayCount();
+
+    const cur = forecastMap[currentDay];
+
+    let html = '';
+    if (cur) {
+        html += `<div class="weather-current">
+          <div class="wx-current-icon">${weatherIcon(cur.wc)}</div>
+          <div class="wx-current-info">
+            <div class="wx-current-temp">${cur.hi}° <span style="color:var(--text-muted);font-weight:400;font-size:14px">/ ${cur.lo}°</span></div>
+            <div class="wx-current-desc">${weatherDescFromCode(cur.wc)} · ${cur.rain}% rain</div>
+          </div>
+        </div>`;
+    } else {
+        html += `<div class="weather-current weather-na"><span style="color:var(--text-muted);font-size:12px">No forecast available for Day ${currentDay} — too far out</span></div>`;
+    }
+
+    strip.innerHTML = html;
 }
 
 // Travel tips
@@ -2488,8 +2470,11 @@ function renderFriends(c) {
       ${!isViewer() ? `
       <div class="panel">
         <h3>Invite a friend</h3>
-        <p class="muted">They'll get an email to join the trip.</p>
-        <input id="inviteEmail" placeholder="friend@example.com" style="margin-top:20px">
+        <p class="muted">Search your friends or enter an email.</p>
+        <div class="friend-search-wrap" style="margin-top:20px">
+          <input id="inviteEmail" placeholder="Search friends or enter email..." autocomplete="off">
+          <div id="inviteFriendResults" class="friend-search-results hidden"></div>
+        </div>
         <button id="invite" class="btn primary wide">Send invitation</button>
       </div>
       ` : ''}
@@ -2508,6 +2493,44 @@ function renderFriends(c) {
             }
         } catch (e) { say(e.message); }
     };
+    // Invite friend search autofill
+    const invInput = $('inviteEmail');
+    const invResults = $('inviteFriendResults');
+    let invTimeout = null;
+    if (invInput && invResults) {
+        invInput.oninput = () => {
+            clearTimeout(invTimeout);
+            const q = invInput.value.trim();
+            if (q.length < 2) { invResults.classList.add('hidden'); return; }
+            invTimeout = setTimeout(async () => {
+                try {
+                    const data = await api('/api/friends');
+                    const friends = (data.friends || []).filter(f =>
+                        f.name.toLowerCase().includes(q.toLowerCase()) || f.email.toLowerCase().includes(q.toLowerCase())
+                    );
+                    if (!friends.length) { invResults.classList.add('hidden'); return; }
+                    invResults.innerHTML = friends.map(f =>
+                        `<div class="friend-search-item invite-pick" data-email="${f.email}">
+                          <div style="display:flex;align-items:center;gap:10px">
+                            ${friendAvatar(f, 32)}
+                            <div><div style="font-weight:600">${f.name}</div><div style="font-size:11px;color:var(--text-muted)">${f.email}</div></div>
+                          </div>
+                        </div>`
+                    ).join('');
+                    invResults.classList.remove('hidden');
+                    invResults.querySelectorAll('.invite-pick').forEach(item => {
+                        item.onclick = () => {
+                            invInput.value = item.dataset.email;
+                            invResults.classList.add('hidden');
+                        };
+                    });
+                } catch(e) { invResults.classList.add('hidden'); }
+            }, 200);
+        };
+        document.addEventListener('click', function closeInvResults(e) {
+            if (!e.target.closest('.friend-search-wrap')) invResults.classList.add('hidden');
+        });
+    }
     // Role pill dropdowns
     document.querySelectorAll('.role-pill-trigger').forEach(btn => {
         btn.onclick = (e) => {
@@ -3025,6 +3048,207 @@ if ($('deleteTrip')) {
         enterApp();
     } catch (e) { /* not logged in */ }
 })();
+
+// --- Friends Page ---
+let friendsData = null;
+
+function showFriendsPage() {
+    if (tripDetail) { stopChatPolling(); stopTripPolling(); }
+    $('dashboard').classList.add('hidden');
+    $('tripView').classList.add('hidden');
+    $('friendsView').classList.remove('hidden');
+    loadFriendsPage();
+}
+
+function hideFriendsPage() {
+    $('friendsView').classList.add('hidden');
+    $('dashboard').classList.remove('hidden');
+    tripDetail = null;
+    renderDashboard();
+}
+
+if ($('topFriends')) $('topFriends').onclick = showFriendsPage;
+if ($('backFromFriends')) $('backFromFriends').onclick = hideFriendsPage;
+
+function friendInitials(name) {
+    if (!name) return '?';
+    return name.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2);
+}
+
+function friendAvatar(item, size) {
+    size = size || 36;
+    const pic = item.profilePicture && item.profilePicture !== 'null' ? item.profilePicture : null;
+    const color = item.avatarColor && item.avatarColor !== 'null' ? item.avatarColor : '#7c8db0';
+    if (pic) {
+        return `<div class="profile" style="width:${size}px;height:${size}px;background-image:url('${pic}');background-size:cover;background-position:center;border-radius:50%"></div>`;
+    }
+    return `<div class="profile" style="width:${size}px;height:${size}px;display:grid;place-items:center;font-size:${Math.round(size*0.36)}px;background:${color}">${friendInitials(item.name)}</div>`;
+}
+
+async function loadFriendsPage() {
+    const c = $('friendsContent');
+    c.innerHTML = '<p class="muted" style="text-align:center;padding:40px">Loading...</p>';
+    try {
+        friendsData = await api('/api/friends');
+    } catch (e) {
+        c.innerHTML = '<p class="muted" style="text-align:center;padding:40px">Failed to load friends</p>';
+        return;
+    }
+    renderFriendsPage(c);
+}
+
+function renderFriendsPage(c) {
+    const friends = friendsData.friends || [];
+    const pendingReceived = friendsData.pendingReceived || [];
+    const pendingSent = friendsData.pendingSent || [];
+
+    c.innerHTML = `
+    <div class="friends-layout">
+      <div>
+        <div class="panel">
+          <h3>Add a friend</h3>
+          <p class="muted">Enter their email address to send a friend request.</p>
+          <input id="friendAddEmail" placeholder="friend@example.com" style="margin-top:16px" autocomplete="off">
+          <button id="friendSendRequest" class="btn primary wide">Send friend request</button>
+        </div>
+
+        ${pendingReceived.length ? `
+        <div class="panel" style="margin-top:20px">
+          <div class="friends-section-title">Incoming requests (${pendingReceived.length})</div>
+          ${pendingReceived.map(f => `
+            <div class="friend-card">
+              <div class="friend-info">
+                ${friendAvatar({name: f.senderName, profilePicture: f.senderProfilePicture, avatarColor: f.senderAvatarColor})}
+                <div>
+                  <div class="friend-name">${f.senderName}</div>
+                  <div class="friend-email">${f.senderEmail}</div>
+                </div>
+              </div>
+              <div class="friend-actions">
+                <button class="friend-accept" data-fid="${f.id}" data-action="accept">Accept</button>
+                <button class="friend-decline" data-fid="${f.id}" data-action="decline">Decline</button>
+              </div>
+            </div>`).join('')}
+        </div>` : ''}
+
+        ${pendingSent.length ? `
+        <div class="panel" style="margin-top:20px">
+          <div class="friends-section-title">Sent requests (${pendingSent.length})</div>
+          ${pendingSent.map(f => `
+            <div class="friend-card">
+              <div class="friend-info">
+                ${friendAvatar({name: f.receiverName, profilePicture: f.receiverProfilePicture, avatarColor: f.receiverAvatarColor})}
+                <div>
+                  <div class="friend-name">${f.receiverName}</div>
+                  <div class="friend-email">${f.receiverEmail}</div>
+                </div>
+              </div>
+              <div class="friend-actions">
+                <button class="friend-cancel" data-fid="${f.id}" data-action="cancel">Cancel</button>
+              </div>
+            </div>`).join('')}
+        </div>` : ''}
+      </div>
+
+      <div>
+        <div class="panel">
+          <div class="friends-section-title">Your friends (${friends.length})</div>
+          ${friends.length ? friends.map(f => `
+            <div class="friend-card">
+              <div class="friend-info">
+                ${friendAvatar(f)}
+                <div>
+                  <div class="friend-name">${f.name}</div>
+                  <div class="friend-email">${f.email}</div>
+                </div>
+              </div>
+              <div class="friend-actions">
+                <button class="friend-remove" data-fid="${f.friendshipId}" data-action="remove">Remove</button>
+              </div>
+            </div>`).join('') : `
+            <div class="friends-empty">
+              <div class="friends-empty-icon">👥</div>
+              <p>No friends yet. Search for someone to add!</p>
+            </div>`}
+        </div>
+      </div>
+    </div>`;
+
+    // Wire up send friend request button
+    if ($('friendSendRequest')) $('friendSendRequest').onclick = async () => {
+        const email = $('friendAddEmail').value.trim();
+        if (!email) return say('Enter an email first');
+        try {
+            const res = await api('/api/friends/request', { method: 'POST', body: JSON.stringify({ email }) });
+            say(res.message);
+            $('friendAddEmail').value = '';
+            loadFriendsPage();
+        } catch (err) { say(err.message); }
+    };
+
+    // Wire up accept/decline/cancel/remove buttons
+    c.querySelectorAll('[data-action="accept"]').forEach(btn => {
+        btn.onclick = async () => {
+            try {
+                await api('/api/friends/' + btn.dataset.fid + '/accept', { method: 'POST' });
+                say('Friend request accepted!');
+                loadFriendsPage();
+                pollFriendBadge();
+            } catch (e) { say(e.message); }
+        };
+    });
+    c.querySelectorAll('[data-action="decline"]').forEach(btn => {
+        btn.onclick = async () => {
+            try {
+                await api('/api/friends/' + btn.dataset.fid + '/decline', { method: 'POST' });
+                say('Request declined');
+                loadFriendsPage();
+                pollFriendBadge();
+            } catch (e) { say(e.message); }
+        };
+    });
+    c.querySelectorAll('[data-action="cancel"]').forEach(btn => {
+        btn.onclick = async () => {
+            try {
+                await api('/api/friends/' + btn.dataset.fid + '/cancel', { method: 'POST' });
+                say('Request cancelled');
+                loadFriendsPage();
+            } catch (e) { say(e.message); }
+        };
+    });
+    c.querySelectorAll('[data-action="remove"]').forEach(btn => {
+        btn.onclick = () => {
+            showConfirm({
+                icon: '',
+                title: 'Remove this friend?',
+                desc: 'You can always add them back later.',
+                btnText: 'Remove',
+                onConfirm: async () => {
+                    try {
+                        await api('/api/friends/' + btn.dataset.fid, { method: 'DELETE' });
+                        say('Friend removed');
+                        loadFriendsPage();
+                    } catch (e) { say(e.message); }
+                }
+            });
+        };
+    });
+}
+
+async function pollFriendBadge() {
+    try {
+        const data = await api('/api/friends');
+        const badge = $('friendBadge');
+        if (!badge) return;
+        const count = (data.pendingReceived || []).length;
+        if (count > 0) {
+            badge.textContent = count;
+            badge.classList.remove('hidden');
+        } else {
+            badge.classList.add('hidden');
+        }
+    } catch(e) {}
+}
 
 // --- Initialize Flatpickr ---
 if (typeof flatpickr !== 'undefined') {

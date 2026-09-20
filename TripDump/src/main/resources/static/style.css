@@ -1628,57 +1628,23 @@ img.chat-avatar { object-fit: cover; }
 }
 .avatar-edit-badge:hover { transform: scale(1.15); }
 
-/* Drag-and-drop itinerary */
-.drag-handle {
-  cursor: grab;
-  color: var(--text-muted);
-  opacity: 0.4;
-  transition: opacity 0.15s;
-  padding: 2px 4px;
-  user-select: none;
-  flex-shrink: 0;
-}
-.stop:hover .drag-handle { opacity: 0.8; }
-.stop.dragging { opacity: 0.4; transform: scale(0.97); }
-.stop.drag-over { border-top: 3px solid var(--primary); margin-top: -1px; }
-.day-drop-zone {
-  min-height: 40px;
-  border: 2px dashed transparent;
-  border-radius: 12px;
-  transition: all 0.2s;
-  padding: 2px;
-}
-.day-drop-zone.drag-active { border-color: var(--primary); background: rgba(255, 110, 74, 0.04); }
-
-/* Weather strip */
-.weather-strip {
+/* Weather */
+.weather-current {
   display: flex;
-  gap: 6px;
-  padding: 10px 0;
-  overflow-x: auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #e8f4fd, #fef3e8);
+  border: 1px solid var(--border);
   margin-bottom: 12px;
 }
-.weather-strip::-webkit-scrollbar { display: none; }
-.weather-day {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  min-width: 68px;
-  padding: 8px 10px;
-  border-radius: 12px;
-  background: var(--card);
-  border: 1px solid var(--border);
-  font-size: 11px;
-  cursor: pointer;
-  transition: all 0.15s;
-}
-.weather-day:hover { border-color: var(--primary); }
-.weather-day.active { border-color: var(--primary); background: #fff8f5; }
-.weather-day .wx-icon { font-size: 20px; }
-.weather-day .wx-temp { font-weight: 700; font-size: 13px; }
-.weather-day .wx-rain { color: var(--text-muted); font-size: 10px; }
-[data-theme="dark"] .weather-day.active { background: var(--card-hover); }
+.weather-current.weather-na { padding: 10px 16px; background: var(--card); }
+.wx-current-icon { font-size: 32px; }
+.wx-current-temp { font-size: 22px; font-weight: 700; }
+.wx-current-desc { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+[data-theme="dark"] .weather-current { background: linear-gradient(135deg, #1a2a3a, #2a2018); }
+[data-theme="dark"] .weather-current.weather-na { background: var(--card); }
 
 /* Travel tips */
 .tips-grid {
@@ -1766,3 +1732,126 @@ img.chat-avatar { object-fit: cover; }
 [data-theme="dark"] .notif-type-invite { background: rgba(21, 101, 192, 0.15); }
 [data-theme="dark"] .notif-type-chat { background: rgba(123, 31, 162, 0.15); }
 [data-theme="dark"] .notif-type-itinerary { background: rgba(230, 81, 0, 0.15); }
+.notif-type-friend { color: #2e7d32; background: #e8f5e9; }
+[data-theme="dark"] .notif-type-friend { background: rgba(46, 125, 50, 0.15); }
+
+/* --- Friends Page --- */
+.friends-layout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  margin-top: 12px;
+}
+@media (max-width: 768px) {
+  .friends-layout { grid-template-columns: 1fr; }
+}
+.friend-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  margin-bottom: 8px;
+  justify-content: space-between;
+}
+.friend-card:hover { border-color: var(--primary); }
+.friend-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.friend-info .profile {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+.friend-name { font-weight: 600; }
+.friend-email { font-size: 12px; color: var(--text-muted); }
+.friend-actions { display: flex; gap: 6px; flex-shrink: 0; }
+.friend-actions button {
+  border: 0;
+  border-radius: 8px;
+  padding: 6px 12px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  transition: all 0.15s;
+}
+.friend-accept {
+  background: var(--primary);
+  color: #fff;
+}
+.friend-accept:hover { opacity: 0.85; }
+.friend-decline, .friend-remove, .friend-cancel {
+  background: var(--surface);
+  color: var(--danger);
+  border: 1px solid var(--border) !important;
+}
+.friend-decline:hover, .friend-remove:hover, .friend-cancel:hover {
+  background: var(--danger);
+  color: #fff;
+}
+.friend-search-wrap {
+  position: relative;
+}
+.friend-search-results {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  max-height: 300px;
+  overflow-y: auto;
+  z-index: 50;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.12);
+}
+.friend-search-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  cursor: pointer;
+  transition: background 0.1s;
+}
+.friend-search-item:hover { background: var(--surface); }
+.friend-search-item + .friend-search-item { border-top: 1px solid var(--border); }
+.friend-search-item .profile {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  flex-shrink: 0;
+}
+.friend-status-pill {
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-weight: 600;
+}
+.friend-status-pill.accepted { background: #e8f5e9; color: #2e7d32; }
+.friend-status-pill.pending { background: #fff3e0; color: #e65100; }
+[data-theme="dark"] .friend-status-pill.accepted { background: rgba(46,125,50,0.15); color: #66bb6a; }
+[data-theme="dark"] .friend-status-pill.pending { background: rgba(230,81,0,0.15); color: #ffb74d; }
+.friends-section-title {
+  font-size: 14px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-muted);
+  margin-bottom: 12px;
+}
+.friends-empty {
+  text-align: center;
+  padding: 40px 20px;
+  color: var(--text-muted);
+}
+.friends-empty-icon { font-size: 48px; margin-bottom: 12px; }

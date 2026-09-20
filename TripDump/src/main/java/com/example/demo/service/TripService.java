@@ -698,23 +698,4 @@ public class TripService {
         return invitationRepository.save(inv);
     }
 
-    @Transactional
-    public void reorderItinerary(Long tripId, List<Map<String, Object>> moves) {
-        for (Map<String, Object> move : moves) {
-            Long stopId = Long.parseLong(move.get("stopId").toString());
-            int dayNumber = Integer.parseInt(move.get("dayNumber").toString());
-            int orderIndex = Integer.parseInt(move.get("orderIndex").toString());
-            itineraryStopRepository.findById(stopId).ifPresent(stop -> {
-                stop.setDayNumber(dayNumber);
-                stop.setOrderIndex(orderIndex);
-                if (move.containsKey("time") && move.get("time") != null) {
-                    stop.setTime(move.get("time").toString());
-                }
-                if (move.containsKey("endTime") && move.get("endTime") != null) {
-                    stop.setEndTime(move.get("endTime").toString());
-                }
-                itineraryStopRepository.save(stop);
-            });
-        }
-    }
 }

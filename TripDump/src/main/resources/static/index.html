@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>TripDump | Trip Planning Reimagined</title>
-  <link rel="stylesheet" href="style.css?v=27">
+  <link rel="stylesheet" href="style.css?v=30">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
@@ -59,6 +59,10 @@
       </div>
       <div style="display:flex; gap:12px; align-items:center">
         <button id="topNew" class="btn">+ New trip</button>
+        <button id="topFriends" class="notif-bell" title="Friends" style="position:relative">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span id="friendBadge" class="notif-badge hidden">0</span>
+        </button>
         <div class="profile-wrap">
           <button id="profile" class="profile">AA</button>
           <div id="menu" class="menu hidden">
@@ -78,6 +82,17 @@
         <button id="newTrip" class="btn primary">+ Create a trip</button>
       </div>
       <div id="tripGrid" class="grid"></div>
+    </main>
+
+    <main id="friendsView" class="hidden">
+      <div class="heading">
+        <div>
+          <div class="muted">YOUR FRIENDS</div>
+          <h2>Friends</h2>
+        </div>
+        <button id="backFromFriends" class="btn">← Back to trips</button>
+      </div>
+      <div id="friendsContent"></div>
     </main>
 
     <main id="tripView" class="hidden">
@@ -445,6 +460,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.min.js"></script>
-  <script src="app.js?v=30"></script>
+  <script src="app.js?v=33"></script>
 </body>
 </html>

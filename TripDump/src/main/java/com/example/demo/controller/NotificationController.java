@@ -52,4 +52,14 @@ public class NotificationController {
             return ResponseEntity.status(401).body(Map.of("error", e.getMessage()));
         }
     }
+
+    @DeleteMapping
+    public ResponseEntity<?> clearAll(HttpSession session) {
+        try {
+            notificationService.clearAll(getUserId(session));
+            return ResponseEntity.ok(Map.of("message", "All notifications cleared"));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(401).body(Map.of("error", e.getMessage()));
+        }
+    }
 }
