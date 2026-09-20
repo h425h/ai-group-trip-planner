@@ -2329,7 +2329,6 @@ async function renderChat(c) {
         if (!msgs.length) {
             return `<div class="chat-empty">
               <div>
-                <div style="font-size:40px;margin-bottom:12px">💬</div>
                 <b>No messages yet</b>
                 <p class="muted" style="margin-top:4px">Start the conversation with your trip crew.</p>
               </div>
@@ -3254,8 +3253,7 @@ function renderFriendsPage(c) {
               </div>
             </div>`).join('') : `
             <div class="friends-empty">
-              <div class="friends-empty-icon">👥</div>
-              <p>No friends yet. Search for someone to add!</p>
+              <p>No friends yet. Send a request to get started.</p>
             </div>`}
         </div>
       </div>
@@ -3337,12 +3335,101 @@ async function pollFriendBadge() {
     } catch(e) {}
 }
 
-// --- Initialize Flatpickr ---
+// --- Initialize Flatpickr with custom month/year picker ---
 if (typeof flatpickr !== 'undefined') {
-    const pickers = ['#startDate', '#endDate', '#editStartDate', '#editEndDate'];
-    pickers.forEach(p => {
-        if (document.querySelector(p)) {
-            flatpickr(p, { altInput: true, altFormat: "F j, Y", dateFormat: "Y-m-d" });
+    const MONTH_NAMES = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+
+    function initCustomDatePicker(selector) {
+        if (!document.querySelector(selector)) return;
+        const fp = flatpickr(selector, {
+            altInput: true,
+            altFormat: "F j, Y",
+            dateFormat: "Y-m-d",
+            onReady(_, __, inst) { patchMonthHeader(inst); },
+            onMonthChange(_, __, inst) { patchMonthHeader(inst); },
+            onYearChange(_, __, inst) { patchMonthHeader(inst); }
+        });
+    }
+
+    function patchMonthHeader(inst) {
+        const cal = inst.calendarContainer;
+        if (!cal) return;
+        const curMonth = cal.querySelector('.flatpickr-current-month');
+        if (!curMonth || curMonth.dataset.patched) return;
+        curMonth.dataset.patched = '1';
+
+        const nativeSelect = curMonth.querySelector('select.flatpickr-monthDropdown-months');
+        const yearWrapper = curMonth.querySelector('.numInputWrapper');
+        if (nativeSelect) nativeSelect.style.display = 'none';
+        if (yearWrapper) yearWrapper.style.display = 'none';
+
+        const header = document.createElement('div');
+        header.className = 'fp-custom-header';
+        const monthBtn = document.createElement('button');
+        monthBtn.type = 'button';
+        monthBtn.className = 'fp-month-btn';
+        const yearBtn = document.createElement('button');
+        yearBtn.type = 'button';
+        yearBtn.className = 'fp-year-btn';
+
+        function updateLabels() {
+            monthBtn.textContent = MONTH_NAMES[inst.currentMonth];
+            yearBtn.textContent = inst.currentYear;
         }
-    });
+        updateLabels();
+
+        header.append(monthBtn, yearBtn);
+        curMonth.prepend(header);
+
+        monthBtn.onclick = (e) => {
+            e.stopPropagation();
+            closeAnyPicker(cal);
+            const grid = document.createElement('div');
+            grid.className = 'fp-month-grid';
+            MONTH_NAMES.forEach((m, i) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.textContent = m.substring(0, 3);
+                btn.className = 'fp-grid-item' + (i === inst.currentMonth ? ' active' : '');
+                btn.onclick = (ev) => {
+                    ev.stopPropagation();
+                    inst.changeMonth(i - inst.currentMonth);
+                    grid.remove();
+                    curMonth.dataset.patched = '';
+                    patchMonthHeader(inst);
+                };
+                grid.append(btn);
+            });
+            cal.querySelector('.flatpickr-innerContainer').before(grid);
+        };
+
+        yearBtn.onclick = (e) => {
+            e.stopPropagation();
+            closeAnyPicker(cal);
+            const grid = document.createElement('div');
+            grid.className = 'fp-year-grid';
+            const baseYear = inst.currentYear;
+            for (let y = baseYear - 2; y <= baseYear + 6; y++) {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.textContent = y;
+                btn.className = 'fp-grid-item' + (y === inst.currentYear ? ' active' : '');
+                btn.onclick = (ev) => {
+                    ev.stopPropagation();
+                    inst.changeYear(y);
+                    grid.remove();
+                    curMonth.dataset.patched = '';
+                    patchMonthHeader(inst);
+                };
+                grid.append(btn);
+            }
+            cal.querySelector('.flatpickr-innerContainer').before(grid);
+        };
+    }
+
+    function closeAnyPicker(cal) {
+        cal.querySelectorAll('.fp-month-grid, .fp-year-grid').forEach(g => g.remove());
+    }
+
+    ['#startDate', '#endDate', '#editStartDate', '#editEndDate'].forEach(initCustomDatePicker);
 }
