@@ -204,6 +204,101 @@ public class GeminiService {
         }
     }
 
+    public String processMultipleInspirations(List<Map<String, String>> inspirations, String tripCity, String tripDates, String tripCurrency, String locationContext) {
+        if (!isAvailable()) return null;
+        if (inspirations.isEmpty()) return null;
+
+        StringBuilder inputBlock = new StringBuilder();
+        for (int i = 0; i < inspirations.size(); i++) {
+            Map<String, String> insp = inspirations.get(i);
+            String type = insp.getOrDefault("type", "TEXT");
+            String content = insp.getOrDefault("content", "");
+            String metadata = insp.get("metadata");
+
+            inputBlock.append(String.format("%d. ", i + 1));
+            switch (type) {
+                case "TEXT" -> inputBlock.append("Text idea: \"").append(content).append("\"");
+                case "LINK" -> {
+                    inputBlock.append("Shared link: ").append(content);
+                    if (metadata != null && !metadata.isBlank()) inputBlock.append(" (Note: ").append(metadata).append(")");
+                }
+                case "IMAGE" -> {
+                    inputBlock.append("Shared a photo for inspiration");
+                    if (metadata != null && !metadata.isBlank() && !"uploaded image".equals(metadata))
+                        inputBlock.append(" (Caption: ").append(metadata).append(")");
+                }
+                case "VOICE" -> {
+                    inputBlock.append("Voice note");
+                    if (metadata != null && !metadata.isBlank() && !"voice note".equals(metadata))
+                        inputBlock.append(" (Transcript: ").append(metadata).append(")");
+                }
+                case "PDF" -> {
+                    inputBlock.append("Document");
+                    if (metadata != null && !metadata.isBlank()) inputBlock.append(" (").append(metadata).append(")");
+                    if (content != null && !content.isBlank()) inputBlock.append(":\n\"").append(content).append("\"");
+                }
+                default -> {
+                    inputBlock.append("Uploaded ").append(type.toLowerCase()).append(": ").append(content);
+                    if (metadata != null && !metadata.isBlank()) inputBlock.append(" (").append(metadata).append(")");
+                }
+            }
+            inputBlock.append("\n");
+        }
+
+        String locationBlock = (locationContext != null && !locationContext.isBlank()) ? locationContext : "The trip is based in " + tripCity + ".";
+
+        String prompt = """
+                You are a travel planner assistant. A user is planning a trip to %s (%s).
+
+                LOCATION CONTEXT:
+                %s
+
+                They have added the following inspirations to their trip:
+
+                %s
+
+                Extract specific activities, places, or events from ALL of these inputs combined. Each distinct thing they want to do should be a SEPARATE event. Consider all the inputs together to build a coherent set of activities — avoid duplicates across different inputs.
+
+                Return ONLY a JSON array of objects. Each object must have:
+                - name (string, specific activity/place name, max 80 chars, NO emojis)
+                - note (string, brief helpful description, NO emojis)
+                - category (one of: FOOD, STAY, TRANSPORT, ACTIVITY, MISC)
+                - time (string like "09:00", "12:30" — suggest a reasonable time of day for this activity)
+                - duration (int, estimated duration in minutes, e.g. 60, 90, 120)
+                - confidence (string: HIGH, MEDIUM, or LOW)
+                - estimatedCostPerPerson (number, rough cost estimate PER PERSON in %s for this activity, e.g. 25.00 — use 0 if free)
+                - suggestedDay (int, which day number this activity best fits based on which city the user is in that day — default 1)
+                - suggestedCity (string or null, which city this activity is located in)
+                - locationWarning (string or null, ONLY set this if the activity is NOT in the city the user will be in on the suggested day)
+                - travelOptions (string or null, ONLY if locationWarning is set. Compact format like "3h drive | 4h train | 1h flight")
+                - latitude (number, the latitude of this place, e.g. -33.8568)
+                - longitude (number, the longitude of this place, e.g. 151.2153)
+
+                Rules:
+                - If the inputs mention multiple distinct activities, create a SEPARATE event for each one.
+                - For vague requests like "I want nice streets", suggest specific well-known places in %s.
+                - HIGH confidence: you clearly understand what the user wants and can suggest a specific place/activity.
+                - MEDIUM confidence: you can reasonably interpret it but aren't certain.
+                - LOW confidence: you can't confidently interpret the input — set category to MISC.
+                - IMPORTANT: If this is a multi-city trip, assign each activity to the day range where the user is in that city.
+                - CRITICAL SCHEDULING RULE: Events on the SAME day must NEVER have overlapping times. Schedule them sequentially so that one event ends before the next begins. Spread events across the full day (morning, afternoon, evening). If the trip has multiple days, distribute events across different days to create a balanced itinerary rather than cramming everything into Day 1.
+                - If an activity is far from any city on the itinerary (>1 hour drive), set locationWarning even if the user explicitly asked for it.
+                - Do NOT include any emojis in the name or note fields. Use plain text only.
+                - All cost estimates must be in %s, even if the destination uses a different local currency. Convert to %s.
+                - Return ONLY the JSON array, no markdown formatting, no explanation.
+                """.formatted(tripCity, tripDates != null ? tripDates : "dates TBD", locationBlock, inputBlock.toString(),
+                        tripCurrency, tripCity, tripCurrency, tripCurrency);
+
+        try {
+            return callAi(prompt);
+        } catch (GeminiOverloadedException e) {
+            throw e;
+        } catch (Exception e) {
+            System.err.println("AI processMultipleInspirations failed: " + e.getMessage());
+            return null;
+        }
+    }
+
     public String generateItinerary(String city, String dates, String budget, int groupSize, List<String> inspirations, String locationContext, String currency, int dayCount) {
         if (!isAvailable()) return null;
 

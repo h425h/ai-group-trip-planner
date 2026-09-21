@@ -385,6 +385,7 @@ public class TripService {
                 .type(type)
                 .content(content)
                 .metadata(metadata)
+                .processingStatus("PENDING")
                 .build();
         return inspirationRepository.save(insp);
     }
@@ -408,6 +409,194 @@ public class TripService {
         markInspirationsUsed(inspirations);
 
         return itineraryStopRepository.findByTripIdOrderByDayNumberAscOrderIndexAsc(tripId);
+    }
+
+    public Map<String, Object> processAllInspirations(Long tripId) {
+        Trip trip = tripRepository.findById(tripId)
+                .orElseThrow(() -> new IllegalArgumentException("Trip not found"));
+
+        List<Inspiration> pending = inspirationRepository.findByTripIdOrderByCreatedAtDesc(tripId).stream()
+                .filter(i -> "PENDING".equals(i.getProcessingStatus()) || "PROCESSING".equals(i.getProcessingStatus()))
+                .toList();
+
+        List<Map<String, Object>> generatedStops = new ArrayList<>();
+
+        if (pending.isEmpty()) {
+            return Map.of("generatedStops", generatedStops, "aiAvailable", geminiService.isAvailable());
+        }
+
+        if (!geminiService.isAvailable()) {
+            return Map.of("generatedStops", generatedStops, "aiAvailable", false);
+        }
+
+        List<Map<String, String>> inspirationInputs = pending.stream().map(insp -> {
+            Map<String, String> m = new HashMap<>();
+            m.put("type", insp.getType());
+            m.put("content", insp.getContent());
+            m.put("metadata", insp.getMetadata());
+            return m;
+        }).toList();
+
+        String currency = extractCurrency(trip.getBudget());
+        String locationContext = buildLocationContext(tripId, trip.getCity());
+
+        try {
+            String json = geminiService.processMultipleInspirations(inspirationInputs, trip.getCity(), trip.getDates(), currency, locationContext);
+            if (json != null) {
+                String cleaned = json.replaceAll("^```json\\s*", "").replaceAll("```\\s*$", "").strip();
+                List<Map<String, Object>> items = objectMapper.readValue(cleaned, new TypeReference<>() {});
+
+                for (Map<String, Object> item : items) {
+                    String time = (String) item.getOrDefault("time", "09:00");
+                    String category = (String) item.getOrDefault("category", "ACTIVITY");
+                    String confidence = (String) item.getOrDefault("confidence", "MEDIUM");
+                    Integer duration = item.get("duration") instanceof Number n ? n.intValue() : null;
+                    Double costPerPerson = item.get("estimatedCostPerPerson") instanceof Number n2 ? n2.doubleValue() : null;
+                    String locationWarning = (String) item.get("locationWarning");
+                    String travelOptions = (String) item.get("travelOptions");
+                    String suggestedCity = (String) item.get("suggestedCity");
+                    int suggestedDay = item.get("suggestedDay") instanceof Number nd ? nd.intValue() : 1;
+
+                    if ("LOW".equals(confidence)) category = "MISC";
+
+                    String note = (String) item.getOrDefault("note", "");
+                    note = stripEmojis(note);
+                    if ("LOW".equals(confidence)) note = "[Needs review] " + note;
+
+                    String stopName = stripEmojis(truncate((String) item.getOrDefault("name", "Activity"), 80));
+
+                    Double lat = item.get("latitude") instanceof Number nl ? nl.doubleValue() : null;
+                    Double lng = item.get("longitude") instanceof Number nlg ? nlg.doubleValue() : null;
+
+                    Map<String, Object> stopInfo = new HashMap<>();
+                    stopInfo.put("name", stopName);
+                    stopInfo.put("category", category);
+                    stopInfo.put("time", time);
+                    stopInfo.put("duration", duration);
+                    stopInfo.put("confidence", confidence);
+                    stopInfo.put("note", note);
+                    stopInfo.put("dayNumber", suggestedDay);
+                    if (costPerPerson != null) stopInfo.put("estimatedCostPerPerson", costPerPerson);
+                    stopInfo.put("currency", currency);
+                    if (locationWarning != null) stopInfo.put("locationWarning", locationWarning);
+                    if (travelOptions != null) stopInfo.put("travelOptions", travelOptions);
+                    if (suggestedCity != null) stopInfo.put("suggestedCity", suggestedCity);
+                    if (lat != null) stopInfo.put("latitude", lat);
+                    if (lng != null) stopInfo.put("longitude", lng);
+                    generatedStops.add(stopInfo);
+                }
+            }
+        } catch (GeminiOverloadedException e) {
+            Map<String, Object> result = new HashMap<>();
+            result.put("generatedStops", generatedStops);
+            result.put("aiAvailable", geminiService.isAvailable());
+            result.put("aiError", e.getMessage());
+            return result;
+        } catch (Exception e) {
+            System.err.println("Batch inspiration processing failed: " + e.getMessage());
+        }
+
+        if (!generatedStops.isEmpty()) {
+            for (Inspiration insp : pending) {
+                insp.setProcessingStatus("PROCESSING");
+                inspirationRepository.save(insp);
+            }
+        }
+
+        Map<String, Object> result = new HashMap<>();
+        result.put("generatedStops", generatedStops);
+        result.put("aiAvailable", geminiService.isAvailable());
+        return result;
+    }
+
+    @Transactional
+    public List<ItineraryStop> addStopsBatch(Long tripId, Long userId, List<Map<String, Object>> stopsData) {
+        Trip trip = tripRepository.findById(tripId)
+                .orElseThrow(() -> new IllegalArgumentException("Trip not found"));
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("User not found"));
+
+        List<ItineraryStop> created = new ArrayList<>();
+
+        for (Map<String, Object> item : stopsData) {
+            String time = (String) item.get("time");
+            String category = (String) item.getOrDefault("category", "ACTIVITY");
+            Integer duration = item.get("duration") instanceof Number n ? n.intValue() : null;
+            Double costPerPerson = item.get("estimatedCostPerPerson") instanceof Number n2 ? n2.doubleValue() : null;
+            int dayNumber = item.get("dayNumber") instanceof Number nd ? nd.intValue() : 1;
+            String name = (String) item.getOrDefault("name", "Activity");
+            String note = (String) item.getOrDefault("note", "");
+            Double lat = item.get("latitude") instanceof Number nl ? nl.doubleValue() : null;
+            Double lng = item.get("longitude") instanceof Number nlg ? nlg.doubleValue() : null;
+
+            String endTime = null;
+            if (time != null && duration != null) {
+                try {
+                    LocalTime start = LocalTime.parse(time, DateTimeFormatter.ofPattern("HH:mm"));
+                    endTime = start.plusMinutes(duration).format(DateTimeFormatter.ofPattern("HH:mm"));
+                } catch (Exception ignored) {}
+            }
+
+            List<ItineraryStop> existing = itineraryStopRepository.findByTripIdAndDayNumberOrderByOrderIndex(tripId, dayNumber);
+            int nextOrder = existing.isEmpty() ? 0 : existing.get(existing.size() - 1).getOrderIndex() + 1;
+
+            displaceConflictingAiFills(tripId, dayNumber, time, duration);
+
+            ItineraryStop stop = ItineraryStop.builder()
+                    .trip(trip).dayNumber(dayNumber).orderIndex(nextOrder)
+                    .time(time).name(name)
+                    .note(note).source("MANUAL").category(category)
+                    .status("PROPOSED").duration(duration).endTime(endTime)
+                    .estimatedCostPerPerson(costPerPerson)
+                    .latitude(lat).longitude(lng)
+                    .createdBy(user)
+                    .build();
+            created.add(itineraryStopRepository.save(stop));
+        }
+
+        List<Inspiration> toComplete = inspirationRepository.findByTripIdOrderByCreatedAtDesc(tripId).stream()
+                .filter(i -> "PENDING".equals(i.getProcessingStatus()) || "PROCESSING".equals(i.getProcessingStatus()))
+                .toList();
+        for (Inspiration insp : toComplete) {
+            insp.setProcessingStatus("COMPLETE");
+            inspirationRepository.save(insp);
+        }
+
+        return created;
+    }
+
+    public Map<String, Object> suggestReplacementWithoutSave(Long tripId, String itemName, String itemNote,
+            String itemCategory, String itemTime, String hint, String previouslyRejected) {
+        Trip trip = tripRepository.findById(tripId)
+                .orElseThrow(() -> new IllegalArgumentException("Trip not found"));
+
+        String itemDesc = String.format("%s (%s) at %s — %s", itemName, itemCategory, itemTime != null ? itemTime : "TBD", itemNote != null ? itemNote : "");
+
+        List<ItineraryStop> allStops = itineraryStopRepository.findByTripIdOrderByDayNumberAscOrderIndexAsc(tripId);
+        String otherItems = allStops.stream()
+                .map(s -> String.format("Day %d %s: %s (%s)", s.getDayNumber(), s.getTime() != null ? s.getTime() : "", s.getName(), s.getCategory()))
+                .reduce((a, b) -> a + "\n" + b).orElse("None yet");
+
+        String currency = extractCurrency(trip.getBudget());
+        String locationContext = buildLocationContext(tripId, trip.getCity());
+
+        String json = geminiService.suggestReplacement(trip.getCity(), 1, itemDesc,
+                hint, otherItems, previouslyRejected != null ? previouslyRejected : "", currency);
+
+        if (json != null) {
+            try {
+                String cleaned = json.replaceAll("^```json\\s*", "").replaceAll("```\\s*$", "").strip();
+                if (cleaned.startsWith("[")) {
+                    List<Map<String, Object>> items = objectMapper.readValue(cleaned, new TypeReference<>() {});
+                    if (!items.isEmpty()) return items.get(0);
+                } else {
+                    return objectMapper.readValue(cleaned, new TypeReference<>() {});
+                }
+            } catch (Exception e) {
+                System.err.println("Failed to parse replacement: " + e.getMessage());
+            }
+        }
+        throw new IllegalArgumentException("Could not generate replacement");
     }
 
     @Transactional

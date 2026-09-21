@@ -183,6 +183,50 @@ public class TripController {
         return ResponseEntity.ok(stops);
     }
 
+    @PostMapping("/{id}/inspirations/process-all")
+    public ResponseEntity<?> processAllInspirations(@PathVariable Long id, HttpSession session) {
+        try {
+            Long userId = getUserId(session);
+            assertNotViewer(id, userId);
+            Map<String, Object> result = tripService.processAllInspirations(id);
+            return ResponseEntity.ok(result);
+        } catch (GeminiOverloadedException e) {
+            return ResponseEntity.status(503).body(Map.of("error", e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(401).body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PostMapping("/{id}/itinerary/add-batch")
+    public ResponseEntity<?> addStopsBatch(@PathVariable Long id, @RequestBody List<Map<String, Object>> stops, HttpSession session) {
+        try {
+            Long userId = getUserId(session);
+            assertNotViewer(id, userId);
+            List<ItineraryStop> created = tripService.addStopsBatch(id, userId, stops);
+            return ResponseEntity.ok(created);
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(401).body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PostMapping("/{id}/itinerary/suggest-replacement")
+    public ResponseEntity<?> suggestReplacement(@PathVariable Long id, @RequestBody Map<String, String> body, HttpSession session) {
+        try {
+            Long userId = getUserId(session);
+            assertNotViewer(id, userId);
+            Map<String, Object> suggestion = tripService.suggestReplacementWithoutSave(id,
+                    body.get("name"), body.get("note"), body.get("category"),
+                    body.get("time"), body.get("hint"), body.get("previouslyRejected"));
+            return ResponseEntity.ok(suggestion);
+        } catch (GeminiOverloadedException e) {
+            return ResponseEntity.status(503).body(Map.of("error", e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(401).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
     @PostMapping("/{id}/itinerary/generate")
     public ResponseEntity<?> generateItinerary(@PathVariable Long id) {
         try {

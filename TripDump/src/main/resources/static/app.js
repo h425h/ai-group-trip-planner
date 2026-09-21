@@ -1015,6 +1015,14 @@ function showTab(tab) {
 // --- Inspirations ---
 let aiRejectedNames = [];
 
+function fmtTime12(t) {
+    if (!t) return '';
+    const [h,m] = t.split(':').map(Number);
+    const ap = h >= 12 ? 'PM' : 'AM';
+    const hr = h === 0 ? 12 : h > 12 ? h - 12 : h;
+    return `${hr}:${String(m).padStart(2,'0')} ${ap}`;
+}
+
 function showAiResults(stops) {
     const area = document.getElementById('aiResults');
     if (!area) return;
@@ -1070,7 +1078,7 @@ function showAiResults(stops) {
                 <span class="${catClass(s.category)}" style="font-size:11px;padding:4px 8px;border-radius:8px;font-weight:700">${catLabel(s.category)}</span>
                 <div style="flex:1;min-width:0">
                     <div style="font-weight:600;font-size:13px">${escapeHtml(s.name)}${s.suggestedCity ? ` <span class="muted" style="font-size:11px;font-weight:400">(${escapeHtml(s.suggestedCity)})</span>` : ''}${s.dayNumber ? ` <span class="muted" style="font-size:10px;font-weight:400">Day ${s.dayNumber}</span>` : ''}</div>
-                    <div class="muted" style="font-size:11px;margin-top:2px">${s.time || ''}${s.duration ? ' · ' + s.duration + 'min' : ''}${costHtml(s) ? ' · ' + costHtml(s) : ''}</div>
+                    <div class="muted" style="font-size:11px;margin-top:2px">${fmtTime12(s.time)}${s.duration ? ' · ' + s.duration + 'min' : ''}${costHtml(s) ? ' · ' + costHtml(s) : ''}</div>
                 </div>
                 ${confBadge(s.confidence)}
             </div>
@@ -1082,53 +1090,22 @@ function showAiResults(stops) {
             </div>
         </div>`;
         }).join('') +
-        '<p class="muted" style="font-size:11px;text-align:center;margin-top:8px">Events added as proposed. Move or edit them in the Itinerary tab.</p>';
+        '<p class="muted" style="font-size:11px;text-align:center;margin-top:8px">Review suggestions above, then click "View in Itinerary" to add them.</p>';
 
     area.querySelectorAll('.ai-remove-btn').forEach(btn => {
-        btn.onclick = async () => {
+        btn.onclick = () => {
             const idx = parseInt(btn.dataset.idx);
-            const stop = stops[idx];
-            stop._removed = true;
-            aiRejectedNames.push(stop.name);
-            if (stop.id) {
-                stop._deletedId = stop.id;
-                try { await api('/api/trips/itinerary/' + stop.id, { method: 'DELETE' }); await refreshTrip(); } catch(e) {}
-            }
+            stops[idx]._removed = true;
+            aiRejectedNames.push(stops[idx].name);
             showAiResults(stops);
         };
     });
 
     area.querySelectorAll('.ai-undo-btn').forEach(btn => {
-        btn.onclick = async () => {
+        btn.onclick = () => {
             const idx = parseInt(btn.dataset.idx);
-            const stop = stops[idx];
-            stop._removed = false;
-            const name = stop.name;
-            aiRejectedNames = aiRejectedNames.filter(n => n !== name);
-
-            // Re-create on backend if it was previously saved and deleted
-            if (stop._deletedId) {
-                try {
-                    const body = {
-                        dayNumber: String(stop.dayNumber || 1),
-                        time: stop.time || null,
-                        name: stop.name,
-                        note: stop.note || '',
-                        category: stop.category || 'ACTIVITY',
-                        duration: stop.duration ? String(stop.duration) : null,
-                        estimatedCostPerPerson: stop.estimatedCostPerPerson != null ? String(stop.estimatedCostPerPerson) : null
-                    };
-                    if (stop.latitude) body.latitude = String(stop.latitude);
-                    if (stop.longitude) body.longitude = String(stop.longitude);
-                    const created = await api('/api/trips/' + tripDetail.trip.id + '/itinerary/propose', {
-                        method: 'POST', body: JSON.stringify(body)
-                    });
-                    stop.id = created.id;
-                    delete stop._deletedId;
-                    await refreshTrip();
-                } catch(e) { say('Could not restore: ' + e.message); }
-            }
-
+            stops[idx]._removed = false;
+            aiRejectedNames = aiRejectedNames.filter(n => n !== stops[idx].name);
             showAiResults(stops);
         };
     });
@@ -1148,17 +1125,16 @@ function showAiResults(stops) {
             aiRejectedNames.push(stop.name);
             btn.classList.add('loading'); btn.disabled = true; btn.textContent = 'Thinking...';
             try {
-                if (stop.id) {
-                    const replaced = await api('/api/trips/' + tripDetail.trip.id + '/itinerary/' + stop.id + '/replace', {
-                        method: 'POST',
-                        body: JSON.stringify({ hint: hint || null, previouslyRejected: aiRejectedNames.join(', ') })
-                    });
-                    stops[idx] = { ...replaced, _removed: false };
-                    await refreshTrip();
-                    say('Replaced with: ' + replaced.name);
-                } else {
-                    say('Item has no ID — save to itinerary first');
-                }
+                const replaced = await api('/api/trips/' + tripDetail.trip.id + '/itinerary/suggest-replacement', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        name: stop.name, note: stop.note || '', category: stop.category || 'ACTIVITY',
+                        time: stop.time || null, hint: hint || null,
+                        previouslyRejected: aiRejectedNames.join(', ')
+                    })
+                });
+                stops[idx] = { ...stop, ...replaced, _removed: false };
+                say('Replaced with: ' + (replaced.name || 'new suggestion'));
             } catch(e) { say(e.message); }
             btn.classList.remove('loading'); btn.disabled = false; btn.textContent = 'New suggestion';
             if (hintInput) { hintInput.style.display = 'none'; hintInput.value = ''; }
@@ -1169,51 +1145,16 @@ function showAiResults(stops) {
 
 async function handleSmartAdd(tripId, type, content, metadata, btn, c) {
     if (btn) { btn.classList.add('loading'); btn.disabled = true; }
-    const area = document.getElementById('aiResults');
-
-    if (!aiAvailable) {
-        try {
-            await api('/api/trips/' + tripId + '/inspirations', {
-                method: 'POST',
-                body: JSON.stringify({ type, content, metadata })
-            });
-            await refreshTrip();
-            lastAiResults = null;
-            say('Inspiration saved (AI unavailable)');
-            renderInspire(c);
-        } catch (e) { say(e.message); }
-        if (btn) { btn.classList.remove('loading'); btn.disabled = false; }
-        return;
-    }
-
-    if (area) area.innerHTML = '<div style="text-align:center;padding:20px"><div class="loading" style="display:inline-block;width:24px;height:24px;border:3px solid var(--border);border-top-color:var(--primary);border-radius:50%;animation:spin .6s linear infinite"></div><p class="muted" style="margin-top:10px;font-size:13px">Gemini is analyzing your inspiration...</p></div>';
     try {
-        const result = await api('/api/trips/' + tripId + '/inspirations/smart', {
+        await api('/api/trips/' + tripId + '/inspirations', {
             method: 'POST',
             body: JSON.stringify({ type, content, metadata })
         });
         await refreshTrip();
-        if (result.aiError) {
-            lastAiResults = [];
-            say(result.aiError);
-        } else if (result.generatedStops && result.generatedStops.length > 0) {
-            lastAiResults = result.generatedStops;
-            aiRejectedNames = [];
-            say(`Added! Gemini created ${result.generatedStops.length} event${result.generatedStops.length !== 1 ? 's' : ''}`);
-        } else if (result.aiAvailable) {
-            lastAiResults = [];
-            say('Inspiration added');
-        } else {
-            lastAiResults = null;
-            aiAvailable = false;
-            say('Inspiration saved (AI unavailable)');
-        }
-        renderInspire(c);
-    } catch (e) {
-        say(e.message);
         lastAiResults = null;
+        say('Inspiration added');
         renderInspire(c);
-    }
+    } catch (e) { say(e.message); }
     if (btn) { btn.classList.remove('loading'); btn.disabled = false; }
 }
 
@@ -1229,11 +1170,14 @@ function renderInspire(c) {
             contentHtml = `<div class="audio-player"><audio controls src="${i.content}"></audio></div>`;
             if (i.metadata) contentHtml += ` <span class="muted">${i.metadata}</span>`;
         } else if (i.type === 'LINK') {
-            contentHtml = `<a href="${i.content}" target="_blank" rel="noopener" style="color:var(--primary);text-decoration:underline">${i.content}</a>`;
-            if (i.metadata) contentHtml += ` <span class="muted" style="margin-left:4px">${i.metadata}</span>`;
+            let displayUrl = i.content;
+            try { displayUrl = new URL(i.content).hostname + new URL(i.content).pathname.replace(/\/$/, ''); } catch(e) {}
+            if (displayUrl.length > 50) displayUrl = displayUrl.substring(0, 47) + '...';
+            contentHtml = `<a href="${i.content}" target="_blank" rel="noopener" style="color:var(--primary);text-decoration:underline" title="${escapeHtml(i.content)}">${escapeHtml(displayUrl)}</a>`;
+            if (i.metadata) contentHtml += ` <span class="muted" style="margin-left:4px">${escapeHtml(i.metadata)}</span>`;
         }
-        return `<div class="asset" style="display:flex;align-items:center;justify-content:space-between">
-          <div><span class="muted" style="font-size:11px;font-weight:700;margin-right:8px">${label}</span>${contentHtml}</div>
+        return `<div class="asset" style="display:flex;align-items:center;justify-content:space-between;overflow:hidden">
+          <div style="min-width:0;overflow:hidden;text-overflow:ellipsis"><span class="muted" style="font-size:11px;font-weight:700;margin-right:8px">${label}</span>${contentHtml}</div>
           <button class="delete-btn del-insp" data-id="${i.id}" title="Remove">&times;</button>
         </div>`;
     }).join('') : '<p class="muted" style="text-align:center;padding:20px 0">No inspirations yet. Add your first idea above.</p>';
@@ -1269,30 +1213,45 @@ function renderInspire(c) {
       <div class="panel ai-panel">
         ${aiAvailable ? `
         <h3>AI Suggestions</h3>
-        <p class="muted">Add an inspiration and Gemini will extract specific activities and place them on your itinerary as confirmed picks.</p>
+        <p class="muted">Add your ideas first, then click Generate Itinerary to have AI create activities from all your inspirations at once.</p>
         <div id="aiResultsArea" style="margin:20px 0">
           <div id="aiResults" style="display:flex;flex-direction:column;gap:10px"></div>
         </div>
-        <button id="generate" class="btn primary wide" ${insps.length === 0 ? 'disabled' : ''}>View Itinerary</button>
-        <p class="muted" style="font-size:11px;text-align:center;margin-top:8px">Your picks are already on the itinerary. Use "Fill day" on each day to let AI suggest extras.</p>
+        <button id="generateAi" class="btn primary wide" ${insps.filter(i => i.processingStatus === 'PENDING').length === 0 ? 'disabled' : ''}>Generate Itinerary${insps.filter(i => i.processingStatus === 'PENDING').length > 0 ? ' (' + insps.filter(i => i.processingStatus === 'PENDING').length + ' new)' : ''}</button>
+        <button id="viewItinerary" class="btn wide hidden" style="margin-top:8px">View in Itinerary</button>
+        <p class="muted" style="font-size:11px;text-align:center;margin-top:8px">Add 2-3 ideas, then generate. Use "Fill day" on each day for AI extras.</p>
         ` : `
         <h3>Manual Mode</h3>
         <p class="muted">AI is unavailable (no API key configured). Inspirations are saved and you can manually create itinerary events in the Itinerary tab.</p>
         <div id="aiResults" style="display:flex;flex-direction:column;gap:10px;margin:20px 0"></div>
-        <button id="generate" class="btn primary wide" ${insps.length === 0 ? 'disabled' : ''}>View Itinerary</button>
+        <button id="viewItinerary" class="btn primary wide" ${insps.length === 0 ? 'disabled' : ''}>View Itinerary</button>
         `}
       </div>
       ` : ''}
     </div>`;
 
+    const hasProcessed = insps.some(i => i.processingStatus === 'COMPLETE');
     if (lastAiResults && lastAiResults.length > 0) {
         showAiResults(lastAiResults);
     } else if (lastAiResults !== null && lastAiResults !== undefined && lastAiResults.length === 0) {
         const area = document.getElementById('aiResults');
-        if (area) area.innerHTML = '<p class="muted" style="text-align:center;padding:10px 0">Inspiration saved. Gemini couldn\'t extract specific events — try being more specific.</p>';
+        if (area) area.innerHTML = '<p class="muted" style="text-align:center;padding:10px 0">Gemini couldn\'t extract specific events — try adding more detail to your inspirations.</p>';
     } else {
         const area = document.getElementById('aiResults');
-        if (area) area.innerHTML = `<p class="muted" style="text-align:center;padding:20px 0">${insps.length ? insps.length + ' idea' + (insps.length !== 1 ? 's' : '') + ' added — add more or regenerate the full itinerary' : 'Add ideas to get started'}</p>`;
+        const pendingCount = insps.filter(i => i.processingStatus === 'PENDING').length;
+        if (area) {
+            if (pendingCount > 0) {
+                area.innerHTML = `<p class="muted" style="text-align:center;padding:20px 0">${pendingCount} new idea${pendingCount !== 1 ? 's' : ''} ready — click Generate Itinerary when you're done adding</p>`;
+            } else if (insps.length > 0) {
+                area.innerHTML = `<p class="muted" style="text-align:center;padding:20px 0">All inspirations processed. Add more ideas or view your itinerary.</p>`;
+            } else {
+                area.innerHTML = '<p class="muted" style="text-align:center;padding:20px 0">Add ideas to get started</p>';
+            }
+        }
+    }
+    const viewBtn = document.getElementById('viewItinerary');
+    if (viewBtn && (hasProcessed || (lastAiResults && lastAiResults.length > 0))) {
+        viewBtn.classList.remove('hidden');
     }
 
     let activeFormat = 'text';
@@ -1519,16 +1478,43 @@ function renderInspire(c) {
         $('inspInput').innerHTML = `
           <div style="border:2px dashed var(--border);padding:30px;border-radius:20px;text-align:center">
             <b>Upload a document</b>
-            <p class="muted">PDF, text, or document files.</p>
-            <input id="docFile" type="file" accept=".pdf,.txt,.doc,.docx" style="margin-top:12px">
+            <p class="muted">PDF or text files. Text will be extracted automatically.</p>
+            <input id="docFile" type="file" accept=".pdf,.txt" style="margin-top:12px">
           </div>
           <div id="docResult"></div>`;
         $('docFile').onchange = async e => {
             const f = e.target.files[0]; if (!f) return;
-            $('docResult').innerHTML = `<div class="asset" style="margin-top:16px"><b>${f.name}</b></div><button id="addDoc" class="btn primary wide" style="margin-top:8px">Add document to trip</button>`;
-            $('addDoc').onclick = async () => {
-                await handleSmartAdd(tripDetail.trip.id, 'PDF', f.name, 'document upload', $('addDoc'), c);
-            };
+            $('docResult').innerHTML = `<div class="asset" style="margin-top:16px"><b>${escapeHtml(f.name)}</b><span class="muted" style="margin-left:8px">Extracting text...</span></div>`;
+            let extractedText = '';
+            try {
+                if (f.name.toLowerCase().endsWith('.pdf') && typeof pdfjsLib !== 'undefined') {
+                    const arrayBuffer = await f.arrayBuffer();
+                    const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+                    const pages = [];
+                    for (let p = 1; p <= Math.min(pdf.numPages, 20); p++) {
+                        const page = await pdf.getPage(p);
+                        const tc = await page.getTextContent();
+                        pages.push(tc.items.map(item => item.str).join(' '));
+                    }
+                    extractedText = pages.join('\n\n').trim();
+                } else {
+                    extractedText = await f.text();
+                }
+            } catch (err) {
+                console.error('Text extraction failed:', err);
+            }
+            const preview = extractedText ? extractedText.substring(0, 200) + (extractedText.length > 200 ? '...' : '') : '(could not extract text)';
+            $('docResult').innerHTML = `
+              <div class="asset" style="margin-top:16px"><b>${escapeHtml(f.name)}</b></div>
+              <div style="margin-top:8px;padding:10px 14px;background:var(--surface);border:1px solid var(--border);border-radius:10px;font-size:12px;color:var(--text-muted);max-height:120px;overflow-y:auto">${escapeHtml(preview)}</div>
+              <button id="addDoc" class="btn primary wide" style="margin-top:8px"${extractedText ? '' : ' disabled'}>Add document to trip</button>
+              ${extractedText ? '' : '<p class="muted" style="font-size:11px;text-align:center;margin-top:4px">Could not extract text from this file.</p>'}`;
+            if (extractedText && $('addDoc')) {
+                const truncated = extractedText.length > 2000 ? extractedText.substring(0, 2000) : extractedText;
+                $('addDoc').onclick = async () => {
+                    await handleSmartAdd(tripDetail.trip.id, 'PDF', truncated, f.name, $('addDoc'), c);
+                };
+            }
         };
     }
 
@@ -1556,17 +1542,52 @@ function renderInspire(c) {
         } catch (e) { say(e.message); }
     });
 
-    api('/api/trips/ai/status').then(s => {
-        if (s.available && $('generate')) {
-            $('generate').textContent = 'View Itinerary';
-        }
-    }).catch(() => {});
+    if ($('generateAi')) {
+        $('generateAi').onclick = async () => {
+            const btn = $('generateAi');
+            btn.classList.add('loading'); btn.disabled = true; btn.textContent = 'Generating...';
+            const area = document.getElementById('aiResults');
+            if (area) area.innerHTML = '<div style="text-align:center;padding:20px"><div class="loading" style="display:inline-block;width:24px;height:24px;border:3px solid var(--border);border-top-color:var(--primary);border-radius:50%;animation:spin .6s linear infinite"></div><p class="muted" style="margin-top:10px;font-size:13px">AI is analyzing all your inspirations...</p></div>';
+            try {
+                const result = await api('/api/trips/' + tripDetail.trip.id + '/inspirations/process-all', { method: 'POST' });
+                await refreshTrip();
+                if (result.aiError) {
+                    lastAiResults = [];
+                    say(result.aiError);
+                } else if (result.generatedStops && result.generatedStops.length > 0) {
+                    lastAiResults = result.generatedStops;
+                    aiRejectedNames = [];
+                    say(`Generated ${result.generatedStops.length} event${result.generatedStops.length !== 1 ? 's' : ''} from your inspirations`);
+                } else {
+                    lastAiResults = [];
+                    say('No events could be extracted — try adding more detail');
+                }
+                renderInspire(c);
+            } catch (e) {
+                say(e.message);
+                lastAiResults = null;
+                renderInspire(c);
+            }
+        };
+    }
 
-    if ($('generate')) {
-        $('generate').onclick = async () => {
-            const btn = $('generate');
+    if ($('viewItinerary')) {
+        $('viewItinerary').onclick = async () => {
+            const btn = $('viewItinerary');
             btn.classList.add('loading'); btn.disabled = true;
             try {
+                const stopsToAdd = (lastAiResults || []).filter(s => !s._removed);
+                if (stopsToAdd.length > 0) {
+                    await api('/api/trips/' + tripDetail.trip.id + '/itinerary/add-batch', {
+                        method: 'POST',
+                        body: JSON.stringify(stopsToAdd.map(s => ({
+                            name: s.name, category: s.category, time: s.time,
+                            duration: s.duration, note: s.note, dayNumber: s.dayNumber,
+                            estimatedCostPerPerson: s.estimatedCostPerPerson,
+                            latitude: s.latitude, longitude: s.longitude
+                        })))
+                    });
+                }
                 await api('/api/trips/' + tripDetail.trip.id + '/itinerary/generate', { method: 'POST' });
                 await refreshTrip();
                 lastAiResults = null;
@@ -1593,14 +1614,17 @@ function showInspirationHistory(items, container) {
             contentHtml = `<img src="${i.content}" style="max-width:100px;max-height:60px;border-radius:8px;vertical-align:middle">`;
             if (i.metadata && i.metadata !== 'uploaded image') contentHtml += ` <span>${i.metadata}</span>`;
         } else if (i.type === 'LINK') {
-            contentHtml = `<a href="${i.content}" target="_blank" rel="noopener" style="color:var(--primary);text-decoration:underline">${i.content}</a>`;
-            if (i.metadata) contentHtml += ` <span class="muted" style="margin-left:4px">${i.metadata}</span>`;
+            let displayUrl = i.content;
+            try { displayUrl = new URL(i.content).hostname + new URL(i.content).pathname.replace(/\/$/, ''); } catch(e) {}
+            if (displayUrl.length > 50) displayUrl = displayUrl.substring(0, 47) + '...';
+            contentHtml = `<a href="${i.content}" target="_blank" rel="noopener" style="color:var(--primary);text-decoration:underline" title="${escapeHtml(i.content)}">${escapeHtml(displayUrl)}</a>`;
+            if (i.metadata) contentHtml += ` <span class="muted" style="margin-left:4px">${escapeHtml(i.metadata)}</span>`;
         }
         const date = i.createdAt ? new Date(i.createdAt).toLocaleDateString('en-AU', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }) : '';
-        return `<div class="asset" style="opacity:0.8">
-          <div style="display:flex;align-items:center;gap:8px">
-            <span class="muted" style="font-size:11px;font-weight:700">${label}</span>
-            <span>${contentHtml}</span>
+        return `<div class="asset" style="opacity:0.8;overflow:hidden">
+          <div style="display:flex;align-items:center;gap:8px;min-width:0;overflow:hidden">
+            <span class="muted" style="font-size:11px;font-weight:700;flex-shrink:0">${label}</span>
+            <span style="overflow:hidden;text-overflow:ellipsis">${contentHtml}</span>
           </div>
           <span class="muted" style="font-size:11px">${date}</span>
         </div>`;
