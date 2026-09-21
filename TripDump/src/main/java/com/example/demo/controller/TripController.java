@@ -762,4 +762,45 @@ public class TripController {
                 .header("Content-Disposition", "attachment; filename=trip-" + id + ".ics")
                 .body(ics.getBytes());
     }
+
+    @PostMapping("/scrape-link")
+    public ResponseEntity<?> scrapeLink(@RequestBody Map<String, String> body) {
+        String url = body.get("url");
+        if (url == null || url.isBlank()) return ResponseEntity.badRequest().body(Map.of("error", "No URL"));
+        try {
+            org.jsoup.nodes.Document doc = org.jsoup.Jsoup.connect(url)
+                    .userAgent("Mozilla/5.0 (compatible; TripDump/1.0)")
+                    .timeout(8000)
+                    .get();
+            String title = doc.title();
+            String description = "";
+            org.jsoup.nodes.Element metaDesc = doc.selectFirst("meta[name=description]");
+            if (metaDesc != null) description = metaDesc.attr("content");
+            if (description.isBlank()) {
+                org.jsoup.nodes.Element ogDesc = doc.selectFirst("meta[property=og:description]");
+                if (ogDesc != null) description = ogDesc.attr("content");
+            }
+            String bodyText = doc.body() != null ? doc.body().text() : "";
+            if (bodyText.length() > 1000) bodyText = bodyText.substring(0, 1000);
+            return ResponseEntity.ok(Map.of(
+                    "title", title != null ? title : "",
+                    "description", description,
+                    "text", bodyText
+            ));
+        } catch (Exception e) {
+            return ResponseEntity.ok(Map.of("title", "", "description", "", "text", "", "error", "Could not fetch page"));
+        }
+    }
+
+    @PostMapping("/inspirations/clear-history")
+    public ResponseEntity<?> clearInspirationHistory(@RequestBody Map<String, String> body, HttpSession session) {
+        try {
+            Long userId = getUserId(session);
+            Long tripId = Long.parseLong(body.get("tripId"));
+            tripService.clearInspirationHistory(tripId);
+            return ResponseEntity.ok(Map.of("message", "History cleared"));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(401).body(Map.of("error", e.getMessage()));
+        }
+    }
 }

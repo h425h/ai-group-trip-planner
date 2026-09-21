@@ -33,6 +33,7 @@ public class Inspiration {
     @Column(columnDefinition = "TEXT")
     private String content;
 
+    @Column(columnDefinition = "TEXT")
     private String metadata;
 
     @Column(columnDefinition = "TEXT")

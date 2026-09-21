@@ -401,6 +401,14 @@ public class TripService {
     }
 
     @Transactional
+    public void clearInspirationHistory(Long tripId) {
+        List<Inspiration> used = inspirationRepository.findByTripIdOrderByCreatedAtDesc(tripId).stream()
+                .filter(i -> "USED".equals(i.getProcessingStatus()))
+                .toList();
+        inspirationRepository.deleteAll(used);
+    }
+
+    @Transactional
     public List<ItineraryStop> generateItinerary(Long tripId) {
         tripRepository.findById(tripId)
                 .orElseThrow(() -> new IllegalArgumentException("Trip not found"));

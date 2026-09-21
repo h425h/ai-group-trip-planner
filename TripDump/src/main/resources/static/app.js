@@ -1162,22 +1162,35 @@ function renderInspire(c) {
     const insps = tripDetail.inspirations || [];
     const feedHtml = insps.length ? insps.map(i => {
         const label = i.type === 'VIDEO' ? 'Video' : i.type === 'VOICE' ? 'Voice' : i.type === 'PDF' ? 'PDF' : i.type === 'IMAGE' ? 'Image' : i.type === 'LINK' ? 'Link' : 'Text';
-        let contentHtml = i.content;
+        let contentHtml = '';
         if (i.type === 'IMAGE' && i.content.startsWith('/uploads/')) {
             contentHtml = `<img src="${i.content}" style="max-width:120px;max-height:80px;border-radius:8px;vertical-align:middle">`;
-            if (i.metadata && i.metadata !== 'uploaded image') contentHtml += ` <span>${i.metadata}</span>`;
+            if (i.metadata && i.metadata !== 'uploaded image') contentHtml += ` <span>${escapeHtml(i.metadata)}</span>`;
         } else if (i.type === 'VOICE' && i.content.startsWith('/uploads/')) {
             contentHtml = `<div class="audio-player"><audio controls src="${i.content}"></audio></div>`;
-            if (i.metadata) contentHtml += ` <span class="muted">${i.metadata}</span>`;
+            if (i.metadata) contentHtml += ` <span class="muted">${escapeHtml(i.metadata)}</span>`;
         } else if (i.type === 'LINK') {
             let displayUrl = i.content;
             try { displayUrl = new URL(i.content).hostname + new URL(i.content).pathname.replace(/\/$/, ''); } catch(e) {}
             if (displayUrl.length > 50) displayUrl = displayUrl.substring(0, 47) + '...';
             contentHtml = `<a href="${i.content}" target="_blank" rel="noopener" style="color:var(--primary);text-decoration:underline" title="${escapeHtml(i.content)}">${escapeHtml(displayUrl)}</a>`;
-            if (i.metadata) contentHtml += ` <span class="muted" style="margin-left:4px">${escapeHtml(i.metadata)}</span>`;
+            if (i.metadata) {
+                const firstLine = i.metadata.split('\n')[0].trim();
+                if (firstLine && !firstLine.startsWith('Title:') && !firstLine.startsWith('Description:') && !firstLine.startsWith('Content:'))
+                    contentHtml += ` <span class="muted" style="margin-left:4px">${escapeHtml(firstLine)}</span>`;
+            }
+        } else {
+            const text = i.content || '';
+            const MAX_LEN = 120;
+            if (text.length > MAX_LEN) {
+                const uid = 'insp-' + i.id;
+                contentHtml = `<span id="${uid}-short">${escapeHtml(text.substring(0, MAX_LEN))}... <a href="#" class="expand-insp" data-uid="${uid}" style="color:var(--primary);font-size:12px">show more</a></span><span id="${uid}-full" class="hidden">${escapeHtml(text)} <a href="#" class="collapse-insp" data-uid="${uid}" style="color:var(--primary);font-size:12px">show less</a></span>`;
+            } else {
+                contentHtml = escapeHtml(text);
+            }
         }
         return `<div class="asset" style="display:flex;align-items:center;justify-content:space-between;overflow:hidden">
-          <div style="min-width:0;overflow:hidden;text-overflow:ellipsis"><span class="muted" style="font-size:11px;font-weight:700;margin-right:8px">${label}</span>${contentHtml}</div>
+          <div style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:normal;word-break:break-word"><span class="muted" style="font-size:11px;font-weight:700;margin-right:8px">${label}</span>${contentHtml}</div>
           <button class="delete-btn del-insp" data-id="${i.id}" title="Remove">&times;</button>
         </div>`;
     }).join('') : '<p class="muted" style="text-align:center;padding:20px 0">No inspirations yet. Add your first idea above.</p>';
@@ -1281,7 +1294,11 @@ function renderInspire(c) {
             <p class="muted">Upload a photo for inspiration.</p>
             <input id="imageFile" type="file" accept="image/*" style="margin-top:12px">
           </div>
-          <input id="imageCaption" placeholder="Add a caption (optional)" style="margin-top:12px">
+          <div style="margin-top:12px;padding:10px 14px;background:var(--surface);border:1px solid var(--border);border-radius:10px">
+            <label style="font-size:12px;font-weight:600;color:var(--text)">Describe what's in this image <span style="color:var(--danger)">*</span></label>
+            <p class="muted" style="font-size:11px;margin:2px 0 6px">The AI can't see images — it needs your description to understand what you're sharing.</p>
+            <input id="imageCaption" placeholder="e.g. Sydney Harbour Bridge at sunset" style="width:100%">
+          </div>
           <button id="addImage" class="btn primary wide" style="margin-top:12px" disabled>Add image to trip</button>`;
         let uploadedUrl = null;
         $('imageFile').onchange = async (e) => {
@@ -1299,7 +1316,9 @@ function renderInspire(c) {
         };
         $('addImage').onclick = async () => {
             if (!uploadedUrl) return;
-            await handleSmartAdd(tripDetail.trip.id, 'IMAGE', uploadedUrl, $('imageCaption').value || 'uploaded image', $('addImage'), c);
+            const desc = ($('imageCaption').value || '').trim();
+            if (!desc) return say('Please describe the image so the AI can understand it');
+            await handleSmartAdd(tripDetail.trip.id, 'IMAGE', uploadedUrl, desc, $('addImage'), c);
         };
     }
 
@@ -1309,11 +1328,40 @@ function renderInspire(c) {
         $('inspInput').innerHTML = `
           <input id="linkUrl" type="url" placeholder="https://example.com/amazing-place" style="margin-bottom:8px">
           <input id="linkNote" placeholder="Why this link? (optional)">
+          <div id="linkPreview" class="hidden" style="margin-top:8px;padding:10px 14px;background:var(--surface);border:1px solid var(--border);border-radius:10px;font-size:12px;color:var(--text-muted);max-height:120px;overflow-y:auto"></div>
           <button id="addLink" class="btn primary wide" style="margin-top:12px">Add link to trip</button>`;
+        let scrapedMeta = '';
+        $('linkUrl').onblur = async () => {
+            const url = $('linkUrl').value.trim();
+            if (!url) return;
+            try {
+                new URL(url);
+            } catch { return; }
+            const preview = $('linkPreview');
+            preview.textContent = 'Fetching page info...';
+            preview.classList.remove('hidden');
+            try {
+                const data = await api('/api/trips/scrape-link', { method: 'POST', body: JSON.stringify({ url }) });
+                const parts = [];
+                if (data.title) parts.push('Title: ' + data.title);
+                if (data.description) parts.push('Description: ' + data.description);
+                if (data.text) parts.push('Content: ' + data.text.substring(0, 500));
+                scrapedMeta = parts.join('\n');
+                if (parts.length) {
+                    preview.textContent = (data.title || 'No title') + (data.description ? ' — ' + data.description : '');
+                } else {
+                    preview.textContent = data.error || 'Could not fetch page info (AI will use the URL only)';
+                }
+            } catch {
+                preview.textContent = 'Could not fetch page info (AI will use the URL only)';
+            }
+        };
         $('addLink').onclick = async () => {
             const url = $('linkUrl').value.trim();
             if (!url) return say('Enter a URL');
-            await handleSmartAdd(tripDetail.trip.id, 'LINK', url, $('linkNote').value || '', $('addLink'), c);
+            const note = $('linkNote').value || '';
+            const metadata = scrapedMeta ? (note ? note + '\n' + scrapedMeta : scrapedMeta) : note;
+            await handleSmartAdd(tripDetail.trip.id, 'LINK', url, metadata, $('addLink'), c);
         };
     }
 
@@ -1458,17 +1506,23 @@ function renderInspire(c) {
         $('videoTab').classList.add('active');
         $('inspInput').innerHTML = `
           <div style="border:2px dashed var(--border);padding:30px;border-radius:20px;text-align:center">
-            <b>Upload a video</b>
-            <p class="muted">TripDump will extract locations and preferences.</p>
-            <input id="videoFile" type="file" accept="video/*" style="margin-top:12px">
+            <b>Video inspiration</b>
+            <p class="muted">Saw a travel video or TikTok? Describe what was in it and we'll plan it for you.</p>
           </div>
-          <div id="videoResult"></div>`;
-        $('videoFile').onchange = async e => {
-            const f = e.target.files[0]; if (!f) return;
-            $('videoResult').innerHTML = `<div class="asset" style="margin-top:16px"><b>${f.name}</b></div><button id="addVideo" class="btn primary wide" style="margin-top:8px">Add video to trip</button>`;
-            $('addVideo').onclick = async () => {
-                await handleSmartAdd(tripDetail.trip.id, 'VIDEO', f.name, 'video upload', $('addVideo'), c);
-            };
+          <div style="margin-top:12px;padding:10px 14px;background:var(--surface);border:1px solid var(--border);border-radius:10px">
+            <label style="font-size:12px;font-weight:600;color:var(--text)">Describe the video <span style="color:var(--danger)">*</span></label>
+            <p class="muted" style="font-size:11px;margin:2px 0 6px">The AI can't watch videos — tell it what places, food or activities you saw.</p>
+            <textarea id="videoDesc" rows="3" placeholder="e.g. A TikTok showing hidden rooftop bars in Tokyo with city views and cocktails" style="width:100%"></textarea>
+          </div>
+          <input id="videoLink" placeholder="Video link (optional)" style="margin-top:8px">
+          <button id="addVideo" class="btn primary wide" style="margin-top:12px">Add video idea to trip</button>`;
+        $('addVideo').onclick = async () => {
+            const desc = ($('videoDesc').value || '').trim();
+            if (!desc) return say('Please describe what was in the video');
+            const link = ($('videoLink').value || '').trim();
+            const content = link ? link : desc;
+            const metadata = link ? desc : 'video inspiration';
+            await handleSmartAdd(tripDetail.trip.id, link ? 'LINK' : 'TEXT', content, metadata, $('addVideo'), c);
         };
     }
 
@@ -1533,6 +1587,19 @@ function renderInspire(c) {
             await handleSmartAdd(tripDetail.trip.id, 'TEXT', text, 'added by you', $('addIdea'), c);
         };
     }
+
+    document.querySelectorAll('.expand-insp').forEach(a => a.onclick = (e) => {
+        e.preventDefault();
+        const uid = a.dataset.uid;
+        document.getElementById(uid + '-short').classList.add('hidden');
+        document.getElementById(uid + '-full').classList.remove('hidden');
+    });
+    document.querySelectorAll('.collapse-insp').forEach(a => a.onclick = (e) => {
+        e.preventDefault();
+        const uid = a.dataset.uid;
+        document.getElementById(uid + '-full').classList.add('hidden');
+        document.getElementById(uid + '-short').classList.remove('hidden');
+    });
 
     document.querySelectorAll('.del-insp').forEach(b => b.onclick = async (e) => {
         e.stopPropagation();
@@ -1607,24 +1674,32 @@ function renderInspire(c) {
 }
 
 function showInspirationHistory(items, container) {
-    const listHtml = items.length ? items.map(i => {
+    const listHtml = items.length ? items.map((i, idx) => {
         const label = i.type === 'VIDEO' ? 'Video' : i.type === 'VOICE' ? 'Voice' : i.type === 'PDF' ? 'PDF' : i.type === 'IMAGE' ? 'Image' : i.type === 'LINK' ? 'Link' : 'Text';
-        let contentHtml = i.content;
+        let contentHtml = '';
         if (i.type === 'IMAGE' && i.content.startsWith('/uploads/')) {
             contentHtml = `<img src="${i.content}" style="max-width:100px;max-height:60px;border-radius:8px;vertical-align:middle">`;
-            if (i.metadata && i.metadata !== 'uploaded image') contentHtml += ` <span>${i.metadata}</span>`;
+            if (i.metadata && i.metadata !== 'uploaded image') contentHtml += ` <span>${escapeHtml(i.metadata)}</span>`;
         } else if (i.type === 'LINK') {
             let displayUrl = i.content;
             try { displayUrl = new URL(i.content).hostname + new URL(i.content).pathname.replace(/\/$/, ''); } catch(e) {}
             if (displayUrl.length > 50) displayUrl = displayUrl.substring(0, 47) + '...';
             contentHtml = `<a href="${i.content}" target="_blank" rel="noopener" style="color:var(--primary);text-decoration:underline" title="${escapeHtml(i.content)}">${escapeHtml(displayUrl)}</a>`;
-            if (i.metadata) contentHtml += ` <span class="muted" style="margin-left:4px">${escapeHtml(i.metadata)}</span>`;
+        } else {
+            const text = i.content || '';
+            const MAX_LEN = 120;
+            if (text.length > MAX_LEN) {
+                const uid = 'hist-' + idx;
+                contentHtml = `<span id="${uid}-short">${escapeHtml(text.substring(0, MAX_LEN))}... <a href="#" class="expand-hist" data-uid="${uid}" style="color:var(--primary);font-size:12px">show more</a></span><span id="${uid}-full" class="hidden">${escapeHtml(text)} <a href="#" class="collapse-hist" data-uid="${uid}" style="color:var(--primary);font-size:12px">show less</a></span>`;
+            } else {
+                contentHtml = escapeHtml(text);
+            }
         }
         const date = i.createdAt ? new Date(i.createdAt).toLocaleDateString('en-AU', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }) : '';
         return `<div class="asset" style="opacity:0.8;overflow:hidden">
           <div style="display:flex;align-items:center;gap:8px;min-width:0;overflow:hidden">
             <span class="muted" style="font-size:11px;font-weight:700;flex-shrink:0">${label}</span>
-            <span style="overflow:hidden;text-overflow:ellipsis">${contentHtml}</span>
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:normal;word-break:break-word">${contentHtml}</span>
           </div>
           <span class="muted" style="font-size:11px">${date}</span>
         </div>`;
@@ -1634,13 +1709,49 @@ function showInspirationHistory(items, container) {
     <div class="panel" style="max-width:700px;margin:0 auto">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
         <h3 style="margin:0">Inspiration History</h3>
-        <button id="backFromHistory" class="btn small">Back</button>
+        <div style="display:flex;gap:8px">
+          ${items.length ? '<button id="clearHistory" class="btn small" style="background:var(--danger);color:#fff">Clear History</button>' : ''}
+          <button id="backFromHistory" class="btn small">Back</button>
+        </div>
       </div>
       <p class="muted" style="margin-bottom:16px">These inspirations were used to generate your itinerary and have been archived.</p>
       ${listHtml}
     </div>`;
 
     $('backFromHistory').onclick = () => renderInspire(container);
+    if ($('clearHistory')) {
+        $('clearHistory').onclick = () => {
+            showConfirm({
+                icon: '',
+                title: 'Clear inspiration history?',
+                desc: 'This will permanently delete all archived inspirations for this trip. This cannot be undone.',
+                btnText: 'Clear History',
+                onConfirm: async () => {
+                    try {
+                        await api('/api/trips/inspirations/clear-history', {
+                            method: 'POST',
+                            body: JSON.stringify({ tripId: String(tripDetail.trip.id) })
+                        });
+                        await refreshTrip();
+                        say('History cleared');
+                        renderInspire(container);
+                    } catch (e) { say(e.message); }
+                }
+            });
+        };
+    }
+    document.querySelectorAll('.expand-hist').forEach(a => a.onclick = (e) => {
+        e.preventDefault();
+        const uid = a.dataset.uid;
+        document.getElementById(uid + '-short').classList.add('hidden');
+        document.getElementById(uid + '-full').classList.remove('hidden');
+    });
+    document.querySelectorAll('.collapse-hist').forEach(a => a.onclick = (e) => {
+        e.preventDefault();
+        const uid = a.dataset.uid;
+        document.getElementById(uid + '-full').classList.add('hidden');
+        document.getElementById(uid + '-short').classList.remove('hidden');
+    });
 }
 
 // --- Itinerary ---
