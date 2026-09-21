@@ -1,0 +1,65 @@
+package com.example.demo.controller;
+
+import com.example.demo.service.FriendshipService;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.util.List;
+import java.util.Map;
+
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class FriendshipControllerTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @MockitoBean
+    private FriendshipService friendshipService;
+
+    @Test
+    void getFriends_shouldReturn401_whenUnauthenticated() throws Exception {
+        mockMvc.perform(get("/api/friends"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("Not authenticated"));
+    }
+
+    @Test
+    void getFriends_shouldReturnData_whenAuthenticated() throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        session.setAttribute("userId", 1L);
+
+        when(friendshipService.getFriends(1L)).thenReturn(List.of(Map.of("name", "Sam Lee")));
+        when(friendshipService.getPendingReceived(1L)).thenReturn(List.of());
+        when(friendshipService.getPendingSent(1L)).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/friends").session(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.friends[0].name").value("Sam Lee"));
+    }
+
+    @Test
+    void sendRequest_shouldReturnBadRequest_whenEmailMissing() throws Exception {
+        MockHttpSession session = new MockHttpSession();
+        session.setAttribute("userId", 1L);
+
+        mockMvc.perform(post("/api/friends/request")
+                        .session(session)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Email is required"));
+    }
+}
