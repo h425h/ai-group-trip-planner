@@ -1,0 +1,42 @@
+spring:
+  application:
+    name: TripDump
+  datasource:
+    url: ${DATABASE_URL:jdbc:h2:file:./data/tripdump;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH}
+    username: ${DATABASE_USERNAME:sa}
+    password: ${DATABASE_PASSWORD:}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: true
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 12MB
+server:
+  address: ${SERVER_ADDRESS:127.0.0.1}
+  port: ${PORT:8080}
+  servlet:
+    session:
+      timeout: 12h
+      cookie:
+        http-only: true
+        same-site: lax
+        secure: ${COOKIE_SECURE:false}
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+ai:
+  provider: ${AI_PROVIDER:openai}
+openai:
+  api:
+    key: ${OPENAI_API_KEY:}
+  model: ${OPENAI_MODEL:gpt-6-sol}
+resend:
+  api:
+    key: ${RESEND_API_KEY:}
+  from: ${RESEND_FROM:TripDump <onboarding@resend.dev>}
+app:
+  demo-data: ${DEMO_DATA:false}

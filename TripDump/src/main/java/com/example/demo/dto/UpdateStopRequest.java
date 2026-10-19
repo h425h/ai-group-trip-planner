@@ -11,4 +11,5 @@ public class UpdateStopRequest {
     private Integer dayNumber;
     private Integer duration;
     private Double estimatedCostPerPerson;
+    private Boolean clearEstimatedCostPerPerson;
 }

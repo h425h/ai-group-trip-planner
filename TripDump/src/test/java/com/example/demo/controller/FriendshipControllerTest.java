@@ -3,7 +3,7 @@ package com.example.demo.controller;
 import com.example.demo.service.FriendshipService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
@@ -33,7 +33,7 @@ class FriendshipControllerTest {
     void getFriends_shouldReturn401_whenUnauthenticated() throws Exception {
         mockMvc.perform(get("/api/friends"))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.error").value("Not authenticated"));
+                .andExpect(jsonPath("$.error").value("Please sign in to continue."));
     }
 
     @Test

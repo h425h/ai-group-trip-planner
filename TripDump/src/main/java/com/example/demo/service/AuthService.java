@@ -36,49 +36,27 @@ public class AuthService {
             throw new IllegalArgumentException("Name is required");
         }
         validatePassword(request.getPassword());
-        if (userRepository.existsByEmail(request.getEmail())) {
+        request.setEmail(LoginCodeService.normalize(request.getEmail()));
+        if (userRepository.findByEmailIgnoreCase(request.getEmail()).isPresent()) {
             throw new IllegalArgumentException("Email already in use");
         }
 
-        String token = UUID.randomUUID().toString().substring(0, 6).toUpperCase();
 
         User user = User.builder()
                 .name(request.getName())
                 .email(request.getEmail())
                 .password(passwordEncoder.encode(request.getPassword()))
                 .emailVerified(false)
-                .verificationToken(token)
                 .build();
         user = userRepository.save(user);
 
-        emailService.sendVerificationEmail(user.getEmail(), token);
         return user;
     }
 
-    public User verifyEmail(String token) {
-        User user = userRepository.findByVerificationToken(token)
-                .orElseThrow(() -> new IllegalArgumentException("Invalid verification code"));
-        user.setEmailVerified(true);
-        user.setVerificationToken(null);
-        return userRepository.save(user);
-    }
-
-    public void resendVerification(String email) {
-        User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new IllegalArgumentException("No account with that email"));
-        if (user.isEmailVerified()) {
-            throw new IllegalArgumentException("Email is already verified");
-        }
-        String token = UUID.randomUUID().toString().substring(0, 6).toUpperCase();
-        user.setVerificationToken(token);
-        userRepository.save(user);
-        emailService.sendVerificationEmail(user.getEmail(), token);
-    }
-
     public User login(LoginRequest request) {
-        User user = userRepository.findByEmail(request.getEmail())
+        User user = userRepository.findByEmailIgnoreCase(LoginCodeService.normalize(request.getEmail()))
                 .orElseThrow(() -> new IllegalArgumentException("Invalid email or password"));
-        if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
+        if (request.getPassword() == null || !passwordEncoder.matches(request.getPassword(), user.getPassword())) {
             throw new IllegalArgumentException("Invalid email or password");
         }
         if (!user.isEmailVerified()) {
@@ -93,17 +71,9 @@ public class AuthService {
         if (request.getName() != null && !request.getName().isBlank()) {
             user.setName(request.getName());
         }
-        if (request.getEmail() != null && !request.getEmail().isBlank()) {
-            if (!request.getEmail().equals(user.getEmail()) && userRepository.existsByEmail(request.getEmail())) {
-                throw new IllegalArgumentException("Email already in use");
-            }
-            if (!request.getEmail().equals(user.getEmail())) {
-                user.setEmail(request.getEmail());
-                user.setEmailVerified(false);
-                String token = UUID.randomUUID().toString().substring(0, 6).toUpperCase();
-                user.setVerificationToken(token);
-                emailService.sendVerificationEmail(user.getEmail(), token);
-            }
+        if (request.getEmail() != null && !request.getEmail().isBlank()
+                && !LoginCodeService.normalize(request.getEmail()).equalsIgnoreCase(user.getEmail())) {
+            throw new IllegalArgumentException("Your sign-in email cannot be changed here. Sign in with the new email to create a separate account.");
         }
         if (request.getPassword() != null && !request.getPassword().isBlank()) {
             if (request.getCurrentPassword() == null || !passwordEncoder.matches(request.getCurrentPassword(), user.getPassword())) {

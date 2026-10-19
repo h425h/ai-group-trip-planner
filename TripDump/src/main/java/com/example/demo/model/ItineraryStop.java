@@ -50,6 +50,12 @@ public class ItineraryStop {
     private Double latitude;
     private Double longitude;
 
+    @Column(length = 2048)
+    private String imageUrl;
+
+    /** Stable catalog identity used to make repeated starter-pack requests idempotent. */
+    private String destinationAttractionId;
+
     @Builder.Default
     private String status = "PROPOSED";
 

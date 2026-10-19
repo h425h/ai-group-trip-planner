@@ -45,7 +45,7 @@ class FriendshipServiceTest {
     void sendRequest_shouldThrowException_whenSenderNotFound() {
         when(userRepository.findById(1L)).thenReturn(Optional.empty());
 
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () ->
+        IllegalStateException ex = assertThrows(IllegalStateException.class, () ->
                 friendshipService.sendRequest(1L, "receiver@example.com")
         );
 
@@ -61,7 +61,7 @@ class FriendshipServiceTest {
                 friendshipService.sendRequest(1L, "sender@example.com")
         );
 
-        assertEquals("Cannot friend yourself", ex.getMessage());
+        assertEquals("You can't add yourself as a friend", ex.getMessage());
         verify(friendshipRepository, never()).save(any());
     }
 

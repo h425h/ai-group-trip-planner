@@ -36,7 +36,17 @@ public class Trip {
     @Builder.Default
     private String status = "Planning";
 
+    @Column(length = 2048)
     private String imageUrl;
+
+    @Column(length = 2048)
+    private String coverSourceUrl;
+
+    @Column(columnDefinition = "TEXT")
+    private String coverCredit;
+
+    @Column(length = 512)
+    private String coverLicense;
 
     @Column(columnDefinition = "TEXT")
     private String groupProfile;
