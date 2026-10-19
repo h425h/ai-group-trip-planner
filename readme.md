@@ -70,8 +70,9 @@ python3 scripts/smoke_scenarios.py
 The API checks use separate demo sessions and remove only the temporary trips they create. Automated tests use mocked external services; the smoke scenarios do not send email or call AI providers.
 
 - [Sprint 3 final report](TripDump/output/pdf/TRIPDUMP_SPRINT3.pdf)
-- [Product screenshot gallery](TripDump/output/report/index.html)
-- [API acceptance evidence](TripDump/output/report/api-results.json) and [browser acceptance evidence](TripDump/output/report/browser-results.json)
+- [English Sprint 3 screenshot gallery](TripDump/output/sprint3/index.html)
+- [Fresh release verification](TripDump/output/sprint3/evidence/verification-summary.json) and [API acceptance evidence](TripDump/output/sprint3/evidence/api-scenarios.json)
+- [Earlier browser acceptance evidence](TripDump/output/report/browser-results.json) and [product experience gallery](TripDump/output/report/index.html)
 - [Destination sources and photo verification](TripDump/docs/destination-library.md)
 - [Earlier project planning](docs/project-planning/README.md)
 

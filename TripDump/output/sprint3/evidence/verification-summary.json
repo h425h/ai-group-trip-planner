@@ -1,0 +1,36 @@
+{
+  "verified_at": "2026-10-19T18:15:27.732760+11:00",
+  "java": {
+    "passed": 136,
+    "failed": 0,
+    "suites": 15,
+    "fresh_run": true
+  },
+  "javascript": {
+    "passed": 14,
+    "failed": 0,
+    "files": 2,
+    "timezone": "Australia/Sydney"
+  },
+  "api": {
+    "passed": 19,
+    "failed": 0,
+    "run_id": "QA verification 20261019-181433-761bff",
+    "cleanup_scenarios": 2,
+    "scope": "Local seeded demo sessions; only this run's QA trips mutated; no email or AI endpoints called"
+  },
+  "build": {
+    "status": "passed",
+    "jar": "build/libs/demo-0.0.1-SNAPSHOT.jar"
+  },
+  "evidence_files": [
+    "java-tests-and-build.json",
+    "javascript-tests.txt",
+    "api-scenarios.json"
+  ],
+  "limitations": [
+    "JavaScript tests exercise calendar and planning logic, not a browser rendering engine.",
+    "Two of the 19 passing API scenarios verify cleanup of this run's isolated trips.",
+    "These fresh automated checks did not send emails, call AI providers, or reset the live demo fixtures."
+  ]
+}

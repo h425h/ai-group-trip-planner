@@ -63,7 +63,7 @@ Official API references: [GPT-6 Sol](https://developers.openai.com/api/docs/mode
 - Final English report: [TRIPDUMP_SPRINT3.pdf](output/pdf/TRIPDUMP_SPRINT3.pdf)
 - Backlog, contribution evidence and retrospective: [delivery record](docs/sprint3-delivery.md)
 - Fresh release verification: [verification-summary.json](output/sprint3/evidence/verification-summary.json)
-- English screenshot evidence: [screenshots](output/sprint3/screenshots/)
+- English screenshot evidence: [original-size gallery](output/sprint3/index.html)
 
 The release verification recorded 136 passing Java tests, 14 passing JavaScript tests and 19 passing API checks (including two cleanup checks). The fresh automated run did not call AI or email providers. Earlier real provider and browser checks are identified separately in the report.
 

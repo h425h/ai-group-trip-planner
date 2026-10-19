@@ -1,0 +1,79 @@
+{
+  "date": "2026-10-19",
+  "timezone": "Australia/Sydney",
+  "browser": "Codex in-app browser",
+  "fresh_capture_screenshots": [
+    {
+      "file": "screenshots/01-trip-workspace.jpg",
+      "dimensions": [
+        1280,
+        720
+      ],
+      "sha256": "acf13469bcbd81ff25bb5395e56dc91f2716e71fe61e30a4c4c0e9a56a7f8e10"
+    },
+    {
+      "file": "screenshots/02-travel-brief.jpg",
+      "dimensions": [
+        1280,
+        720
+      ],
+      "sha256": "05d2debad15499f74dc6f5fe868a118a75c5859d9424983307cc4a5f26edfcf2"
+    },
+    {
+      "file": "screenshots/03-calendar.jpg",
+      "dimensions": [
+        1280,
+        720
+      ],
+      "sha256": "f79633ccd08ed995add72ce35c498eec74c4504e3b4801d23c7960d80d92ada9"
+    },
+    {
+      "file": "screenshots/04-budget.jpg",
+      "dimensions": [
+        1280,
+        720
+      ],
+      "sha256": "69a1bcdb716af6a7fc7759f94670cc148fbbc7ec7277ef1c5e683897c62e8644"
+    },
+    {
+      "file": "screenshots/05-travel-atlas.jpg",
+      "dimensions": [
+        1280,
+        720
+      ],
+      "sha256": "e6b456816b03ceed8d394670761b895250eeb0739040fe704e1fc7fa5e0c2243"
+    },
+    {
+      "file": "screenshots/06-destination-picker.jpg",
+      "dimensions": [
+        1280,
+        720
+      ],
+      "sha256": "09ee2216c9c9b9beca668c6b08473ad768c3be422b69006e62821805b65a5429"
+    },
+    {
+      "file": "screenshots/07-day-preview.jpg",
+      "dimensions": [
+        1280,
+        720
+      ],
+      "sha256": "c6b2a71aef30d773101ad29710047c18be20cebd4816dea8b8b47fda3ce874c6"
+    }
+  ],
+  "fresh_ui_checks": [
+    "Persisted Sydney showcase contains three members and four saved activities after page reload",
+    "Trip Pulse reports two planned days of three, three proposed activities and zero time overlaps",
+    "Calendar renders saved activity times and confirmed/proposed statuses",
+    "Budget shows AUD100.00 spending and net balances +33.33 / 0 / -33.33 after repayment",
+    "Travel brief renders the four saved activities and trip details",
+    "Atlas shows 32 countries,65 cities and130 landmarks",
+    "Country/city selector accepts Sydney and previews its attributed matching photograph",
+    "Tokyo Pick a relaxed day previews two selected places at09:00 and11:00; preview cleared without saving"
+  ],
+  "prior_browser_run": "../report/browser-results.json",
+  "notes": [
+    "Fresh captures are 1280x720 desktop UI. Mobile and AI screenshots reused in the report come from the earlier19October run,not this fresh capture pass.",
+    "The Sydney trip is a retained local fixture,not seeded on a fresh database.",
+    "No live AI request or login email was sent during this capture pass."
+  ]
+}

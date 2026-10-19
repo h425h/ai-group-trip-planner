@@ -3,7 +3,8 @@
 **ELEC5619 Object-Oriented Application Frameworks · Practical 02 · Group 8**
 **Evidence snapshot:** 19 October 2026
 **Implementation baseline:** `668be11` (the inherited repository state before the current local increment)
-**Release branch:** `sprint3` (release commit recorded in Git after packaging)
+**Implementation commit:** `c4d8d7413618403d8aca5509a935c7ee2aa94e71`
+**Release branch:** `sprint3` (report and evidence committed after the implementation)
 
 ## Product goal and sprint outcome
 
@@ -112,7 +113,7 @@ The following references are real repository commits. They establish previous co
 | Salma Alhusban (`salh0396`) | `37cd495` | Updated README with team members and features. |
 | Salma Alhusban (`salh0396`) | `ca8d528` | Added README titles. |
 
-The pre-increment repository HEAD is `668be11`. The final release hash must be obtained from the actual `sprint3` commit after the full code/report package is staged and checked; it must not be predicted inside this document.
+The pre-increment repository HEAD is `668be11`. Implementation commit `c4d8d7413618403d8aca5509a935c7ee2aa94e71` packages the Sprint 3 application and tests. The subsequent report/evidence commit on `sprint3` completes the submission bundle; use `git log -2 sprint3` to inspect both commits.
 
 ## Source and evidence index
 
@@ -120,6 +121,7 @@ The pre-increment repository HEAD is `668be11`. The final release hash must be o
 - **Sprint 2 baseline:** supplied `TRIPDUMP_SPRINT2 (1).pdf`, pp. 1–3 requirements, pp. 4–5 historical Jira screenshots, p. 6 retrospective. The old board screenshot is not current Sprint 3 status evidence.
 - **Planning:** repository `docs/project-planning/EPG8-11_Project_Plan_v0.2.md` and `Sprint01_Retrospective.md`; the role plan explicitly allows reallocation as the project develops.
 - **Implementation and runtime:** `TripDump/readme.md`; `src/main/java/com/example/demo/`; `src/main/resources/static/`; `src/test/`.
+- **Independent package startup:** `output/sprint3/evidence/clean-package-startup.json` records successful Java 21 JAR startup from an empty temporary directory with a fresh in-memory database and no external API keys. Password login and the three seeded trips worked. This verifies the packaged artifact, not a fresh clone/dependency download.
 - **Fresh release verification:** `output/sprint3/evidence/verification-summary.json`, `java-tests-and-build.json`, `javascript-tests.txt`, `api-scenarios.json` and `browser-capture-manifest.json`.
 - **Saved verification:** `output/report/unit-results.json`, `javascript-test-results.txt`, `api-results.json`, `browser-results.json`, `demo-expense-evidence.json`.
 - **Screenshots:** `output/report/assets/` and the final Sprint 3 report evidence directory, where present.
