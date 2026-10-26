@@ -3,16 +3,19 @@ package com.example.demo.controller;
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.boot.webmvc.error.ErrorController;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseBody;
+import java.util.Map;
 
 @Controller
 public class CustomErrorController implements ErrorController {
 
     @RequestMapping("/error")
     @ResponseBody
-    public String handleError(HttpServletRequest request) {
+    public ResponseEntity<?> handleError(HttpServletRequest request) {
         Object status = request.getAttribute(RequestDispatcher.ERROR_STATUS_CODE);
         int code = status != null ? Integer.parseInt(status.toString()) : 500;
 
@@ -30,7 +33,16 @@ public class CustomErrorController implements ErrorController {
             default -> "An unexpected error occurred.";
         };
 
-        return """
+        Object originalUriObj = request.getAttribute(RequestDispatcher.ERROR_REQUEST_URI);
+        String originalUri = originalUriObj != null ? originalUriObj.toString() : "";
+        String acceptHeader = request.getHeader("Accept");
+
+        if (originalUri.startsWith("/api") || (acceptHeader != null && acceptHeader.contains("application/json"))) {
+            return ResponseEntity.status(code).contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of("error", message, "status", code));
+        }
+
+        String html = """
             <!DOCTYPE html>
             <html lang="en">
             <head>
@@ -118,5 +130,7 @@ public class CustomErrorController implements ErrorController {
             </body>
             </html>
             """.formatted(title, code, title, message);
+
+        return ResponseEntity.status(code).contentType(MediaType.TEXT_HTML).body(html);
     }
 }
