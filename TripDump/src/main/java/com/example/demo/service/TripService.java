@@ -241,9 +241,21 @@ public class TripService {
     }
 
     @Transactional
-    public ItineraryStop setItemStatus(Long stopId, String status) {
+    public ItineraryStop setItemStatus(Long stopId, String status, Long userId) {
         ItineraryStop stop = itineraryStopRepository.findById(stopId)
                 .orElseThrow(() -> new IllegalArgumentException("Item not found"));
+
+        if (!Set.of("PROPOSED", "CONFIRMED", "REJECTED").contains(status)) {
+            throw new IllegalArgumentException("Invalid status: " + status);
+        }
+
+        Long tripId = stop.getTrip().getId();
+        TripMember member = tripMemberRepository.findByTripIdAndUserId(tripId, userId)
+                .orElseThrow(() -> new IllegalStateException("Not a member of this trip"));
+
+        if (!"OWNER".equals(member.getRole())) {
+            throw new IllegalStateException("Only the trip owner can change item status");
+        }
 
         stop.setStatus(status);
         return itineraryStopRepository.save(stop);
