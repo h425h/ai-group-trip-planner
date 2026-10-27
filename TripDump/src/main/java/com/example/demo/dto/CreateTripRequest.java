@@ -11,6 +11,7 @@ public class CreateTripRequest {
     private String startDate;
     private String endDate;
     private String budget;
+    private String currency;
     private int people;
     private List<LegInput> legs;
 

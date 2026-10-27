@@ -31,6 +31,10 @@ public class Trip {
     private String budget;
 
     @Builder.Default
+    @Column(length = 3)
+    private String currency = "USD";
+
+    @Builder.Default
     private int groupSize = 1;
 
     @Builder.Default
@@ -46,4 +50,8 @@ public class Trip {
 
     @Builder.Default
     private LocalDateTime createdAt = LocalDateTime.now();
+
+    public String getEffectiveCurrency() {
+        return (currency != null && !currency.isBlank()) ? currency : "USD";
+    }
 }
