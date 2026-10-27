@@ -29,6 +29,11 @@ function say(m) {
     toastTimer = setTimeout(() => t.classList.add('hidden'), 2500);
 }
 
+function currencySymbol(code) {
+    const symbols = { USD: '$', EUR: '€', GBP: '£', JPY: '¥', AUD: 'A$', CAD: 'C$', NZD: 'NZ$', CHF: 'CHF', CNY: '¥', KRW: '₩', INR: '₹', SGD: 'S$', HKD: 'HK$', THB: '฿' };
+    return symbols[code] || code + ' ';
+}
+
 async function api(url, opts = {}) {
     const res = await fetch(url, {
         ...opts,
@@ -1837,7 +1842,7 @@ function renderItinerary(c) {
     }
     function costBadge(cost) {
         if (cost === 0) return '<span class="cost-badge free">Free</span>';
-        if (cost != null) return `<span class="cost-badge">$${Number(cost).toFixed(0)}/pp</span>`;
+        if (cost != null) return `<span class="cost-badge">${currencySymbol(tripDetail?.trip?.currency || 'USD')}${Number(cost).toFixed(0)}/pp</span>`;
         return '<span class="cost-badge tba">TBA</span>';
     }
     function timePicker(pfx, val) {
@@ -2007,7 +2012,7 @@ function renderItinerary(c) {
             ${!isViewer() ? `
             <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">
               <button id="saveEdit" class="btn primary" style="flex:1;padding:10px 16px;font-size:13px">Save changes</button>
-              ${sel.status !== 'CONFIRMED' ? `<button id="confirmItem" class="btn btn-confirm" style="padding:10px 16px;font-size:13px">Confirm</button>` : `<button id="unconfirmItem" class="btn btn-unconfirm" style="padding:10px 16px;font-size:13px">Unconfirm</button>`}
+              ${isOwner() ? (sel.status !== 'CONFIRMED' ? `<button id="confirmItem" class="btn btn-confirm" style="padding:10px 16px;font-size:13px">Confirm</button>` : `<button id="unconfirmItem" class="btn btn-unconfirm" style="padding:10px 16px;font-size:13px">Unconfirm</button>`) : ''}
               <button id="deleteItem" class="btn" style="color:var(--danger);padding:10px 16px;font-size:13px">Delete</button>
             </div>
             ` : ''}
@@ -2512,7 +2517,7 @@ function renderMap(c) {
                     <div style="min-width:28px;height:28px;border-radius:50%;background:${color};color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700">${num}</div>
                     <div style="flex:1;min-width:0">
                         <div style="font-weight:600;font-size:13px">${s.name}${statusTag}${dayTag}</div>
-                        <div style="color:var(--text-muted);font-size:11px">${s.time || 'TBD'}${s.duration ? ' · ' + s.duration + 'min' : ''}${s.estimatedCostPerPerson != null ? ' · $' + Number(s.estimatedCostPerPerson).toFixed(0) + '/pp' : ''}</div>
+                        <div style="color:var(--text-muted);font-size:11px">${s.time || 'TBD'}${s.duration ? ' · ' + s.duration + 'min' : ''}${s.estimatedCostPerPerson != null ? ' · ' + currencySymbol(tripDetail?.trip?.currency || 'USD') + Number(s.estimatedCostPerPerson).toFixed(0) + '/pp' : ''}</div>
                     </div>
                 </div>`;
         }
@@ -2958,19 +2963,20 @@ async function renderBudget(c) {
     const balances = expenseData.balances || [];
     const expenses = expenseData.expenses || [];
     const owedCleared = tripDetail.trip.owedCleared;
+    const sym = currencySymbol(tripDetail.trip.currency || 'USD');
 
     c.innerHTML = `
     <div class="two">
       <div class="panel">
         <h3>Group expenses</h3>
-        <h2 style="font-size:48px;margin:10px 0">$${total.toLocaleString()}</h2>
+        <h2 style="font-size:48px;margin:10px 0">${sym}${total.toLocaleString()}</h2>
         <p class="muted">Total shared expenses across ${members.length} members</p>
 
         <div style="margin-top:24px">
           ${Object.entries(catTotals).map(([cat, amt]) => `
             <div class="asset" style="display:flex;justify-content:space-between;align-items:center">
               <span><b>${cat}</b></span>
-              <b>$${Number(amt).toLocaleString()}</b>
+              <b>${sym}${Number(amt).toLocaleString()}</b>
             </div>`).join('') || '<p class="muted">No expenses yet.</p>'}
         </div>
 
@@ -2984,7 +2990,7 @@ async function renderBudget(c) {
                 <br><span class="muted">Paid by ${e.paidBy ? e.paidBy.name : 'unknown'}</span>
               </div>
               <div style="display:flex;align-items:center;gap:8px">
-                <b>$${Number(e.amount).toLocaleString()}</b>
+                <b>${sym}${Number(e.amount).toLocaleString()}</b>
                 <button class="del-expense" data-id="${e.id}" style="border:0;background:transparent;color:var(--danger);cursor:pointer">&times;</button>
               </div>
             </div>`).join('')}
@@ -3006,10 +3012,25 @@ async function renderBudget(c) {
               </select>
               <input id="expDesc" placeholder="Description (optional)" style="margin:0; flex:1">
             </div>
-            <label class="muted" style="font-size:12px;font-weight:600;display:block;margin:8px 0 4px">Split among</label>
-            <div class="split-selector" id="splitSelector">
-              <button class="split-chip active" data-uid="all">Everyone</button>
-              ${members.map(m => `<button class="split-chip active" data-uid="${m.userId}">${m.name.split(' ')[0]}</button>`).join('')}
+            <div style="display:flex;gap:8px;margin:8px 0 4px;align-items:center">
+              <label class="muted" style="font-size:12px;font-weight:600">Split mode</label>
+              <button id="splitModeEqual" class="split-chip active" style="font-size:11px;padding:4px 10px">Equal</button>
+              <button id="splitModeCustom" class="split-chip" style="font-size:11px;padding:4px 10px">Custom</button>
+            </div>
+            <div id="equalSplitSection">
+              <label class="muted" style="font-size:12px;font-weight:600;display:block;margin:4px 0 4px">Split among</label>
+              <div class="split-selector" id="splitSelector">
+                <button class="split-chip active" data-uid="all">Everyone</button>
+                ${members.map(m => `<button class="split-chip active" data-uid="${m.userId}">${m.name.split(' ')[0]}</button>`).join('')}
+              </div>
+            </div>
+            <div id="customSplitSection" style="display:none">
+              <label class="muted" style="font-size:12px;font-weight:600;display:block;margin:4px 0 4px">Custom amounts per member</label>
+              ${members.map(m => `
+                <div style="display:flex;align-items:center;gap:8px;margin:4px 0">
+                  <span style="flex:1;font-size:13px">${m.name}</span>
+                  <input class="custom-share-input" data-uid="${m.userId}" type="number" min="0" step="0.01" placeholder="0.00" style="width:100px;margin:0;font-size:13px;padding:6px 8px;border-radius:8px;border:1.5px solid var(--border)">
+                </div>`).join('')}
             </div>
             <button id="addExpense" class="btn primary wide">Add expense</button>
           </div>
@@ -3025,13 +3046,13 @@ async function renderBudget(c) {
           (balances.length > 0 ? balances.map(b => {
               const net = Number(b.net || 0);
               const color = net > 0 ? '#2e7d32' : net < 0 ? 'var(--danger)' : 'var(--text-muted)';
-              const label = net > 0 ? 'is owed $' + net.toFixed(2) : net < 0 ? 'owes $' + Math.abs(net).toFixed(2) : 'settled up';
-              const netDisplay = net > 0 ? '+$' + net.toFixed(2) : net < 0 ? '-$' + Math.abs(net).toFixed(2) : '$0.00';
+              const label = net > 0 ? 'is owed ' + sym + net.toFixed(2) : net < 0 ? 'owes ' + sym + Math.abs(net).toFixed(2) : 'settled up';
+              const netDisplay = net > 0 ? '+' + sym + net.toFixed(2) : net < 0 ? '-' + sym + Math.abs(net).toFixed(2) : sym + '0.00';
               return `
               <div class="asset" style="display:flex;justify-content:space-between;align-items:center">
                 <div>
                   <b>${b.name}</b> <span class="muted" style="font-size:12px;margin-left:4px">${label}</span>
-                  <br><span class="muted" style="font-size:11px">Paid $${Number(b.paid).toFixed(2)} · Share $${Number(b.share || b.owes || 0).toFixed(2)}</span>
+                  <br><span class="muted" style="font-size:11px">Paid ${sym}${Number(b.paid).toFixed(2)} · Share ${sym}${Number(b.share || b.owes || 0).toFixed(2)}</span>
                 </div>
                 <span style="color:${color};font-weight:700;font-size:18px">${netDisplay}</span>
               </div>`;
@@ -3063,26 +3084,54 @@ async function renderBudget(c) {
         });
     }
 
+    // Split mode toggle
+    let customSplitMode = false;
+    if ($('splitModeEqual')) $('splitModeEqual').onclick = () => {
+        customSplitMode = false;
+        $('splitModeEqual').classList.add('active');
+        $('splitModeCustom').classList.remove('active');
+        $('equalSplitSection').style.display = '';
+        $('customSplitSection').style.display = 'none';
+    };
+    if ($('splitModeCustom')) $('splitModeCustom').onclick = () => {
+        customSplitMode = true;
+        $('splitModeCustom').classList.add('active');
+        $('splitModeEqual').classList.remove('active');
+        $('equalSplitSection').style.display = 'none';
+        $('customSplitSection').style.display = '';
+    };
+
     if ($('addExpense')) $('addExpense').onclick = async () => {
         const amt = $('expAmt').value;
         if (!amt || Number(amt) <= 0) return say('Enter an amount');
-
-        const splitChips = document.querySelectorAll('#splitSelector .split-chip[data-uid]:not([data-uid="all"])');
-        const allChip = document.querySelector('#splitSelector .split-chip[data-uid="all"]');
-        let splitAmong = null;
-        if (allChip && !allChip.classList.contains('active')) {
-            const selected = [...splitChips].filter(ch => ch.classList.contains('active')).map(ch => parseInt(ch.dataset.uid));
-            if (selected.length > 0) splitAmong = selected;
-        }
 
         const body = {
             paidById: $('expPayer').value,
             amount: amt,
             category: $('expCat').value,
             description: $('expDesc').value,
-            currency: 'AUD'
+            currency: tripDetail.trip.currency || 'USD'
         };
-        if (splitAmong) body.splitAmong = splitAmong;
+
+        if (customSplitMode) {
+            const inputs = document.querySelectorAll('.custom-share-input');
+            const customShares = [...inputs]
+                .filter(inp => inp.value && Number(inp.value) > 0)
+                .map(inp => ({ userId: parseInt(inp.dataset.uid), amount: inp.value }));
+            if (customShares.length === 0) return say('Enter at least one custom share amount');
+            const shareTotal = customShares.reduce((s, c) => s + Number(c.amount), 0);
+            if (Math.abs(shareTotal - Number(amt)) > 0.01) return say('Custom shares (' + shareTotal.toFixed(2) + ') must equal total (' + Number(amt).toFixed(2) + ')');
+            body.customShares = customShares;
+        } else {
+            const splitChips = document.querySelectorAll('#splitSelector .split-chip[data-uid]:not([data-uid="all"])');
+            const allChip = document.querySelector('#splitSelector .split-chip[data-uid="all"]');
+            let splitAmong = null;
+            if (allChip && !allChip.classList.contains('active')) {
+                const selected = [...splitChips].filter(ch => ch.classList.contains('active')).map(ch => parseInt(ch.dataset.uid));
+                if (selected.length > 0) splitAmong = selected;
+            }
+            if (splitAmong) body.splitAmong = splitAmong;
+        }
 
         try {
             await api('/api/trips/' + tripDetail.trip.id + '/expenses', {
@@ -3130,7 +3179,7 @@ async function renderBudget(c) {
         try {
             $('settleSubmitBtn').disabled = true;
             await api('/api/trips/' + tripDetail.trip.id + '/expenses', { method: 'POST', body: JSON.stringify({
-                amount: amount, currency: 'AUD', paidById: payer, category: 'SETTLEMENT', description: 'Settled up', splitAmong: [parseInt(recipient)]
+                amount: amount, currency: tripDetail.trip.currency || 'USD', paidById: payer, category: 'SETTLEMENT', description: 'Settled up', splitAmong: [parseInt(recipient)]
             }) });
             $('settleModal').classList.add('hidden');
             await refreshTrip(); renderBudget(c); say('Payment recorded successfully');
