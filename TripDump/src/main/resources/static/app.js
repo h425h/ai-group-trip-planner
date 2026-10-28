@@ -40,7 +40,14 @@ async function api(url, opts = {}) {
         headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) }
     });
     if (url.includes('/calendar')) return res;
-    const data = await res.json();
+    let data = {};
+    const text = await res.text();
+    try {
+        data = text ? JSON.parse(text) : {};
+    } catch (e) {
+        if (!res.ok) throw new Error(`Server error (${res.status}). Please try again.`);
+        throw new Error('Invalid response from server');
+    }
     if (!res.ok) throw new Error(data.error || 'Request failed');
     return data;
 }

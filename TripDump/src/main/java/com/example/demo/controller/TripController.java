@@ -144,6 +144,10 @@ public class TripController {
             return ResponseEntity.ok(Map.of("message", "Trip deleted"));
         } catch (IllegalStateException e) {
             return handleStateError(e);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.status(500).body(Map.of("error", e.getMessage() != null ? e.getMessage() : "Failed to delete trip"));
         }
     }
 

@@ -41,6 +41,7 @@ public class TripService {
     private final ExpenseShareRepository expenseShareRepository;
     private final ChatMessageRepository chatMessageRepository;
     private final TripLegRepository tripLegRepository;
+    private final NotificationRepository notificationRepository;
     private final GeminiService geminiService;
     private final ObjectMapper objectMapper;
 
@@ -884,12 +885,14 @@ public class TripService {
             throw new IllegalStateException("Only the trip owner can delete a trip");
         }
 
+        notificationRepository.deleteByTripId(tripId);
         chatMessageRepository.deleteByTripId(tripId);
         invitationRepository.deleteAll(invitationRepository.findByTripId(tripId));
         budgetItemRepository.deleteAll(budgetItemRepository.findByTripId(tripId));
         List<Expense> expenses = expenseRepository.findByTripIdOrderByCreatedAtDesc(tripId);
         expenses.forEach(e -> expenseShareRepository.deleteByExpenseId(e.getId()));
         expenseRepository.deleteAll(expenses);
+        voteRepository.deleteByTripId(tripId);
         List<ItineraryStop> stops = itineraryStopRepository.findByTripIdOrderByDayNumberAscOrderIndexAsc(tripId);
         stops.forEach(s -> voteRepository.deleteByItemId(s.getId()));
         itineraryStopRepository.deleteByTripId(tripId);
