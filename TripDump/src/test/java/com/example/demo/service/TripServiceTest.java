@@ -35,6 +35,7 @@ class TripServiceTest {
     @Mock private ExpenseShareRepository expenseShareRepository;
     @Mock private ChatMessageRepository chatMessageRepository;
     @Mock private TripLegRepository tripLegRepository;
+    @Mock private NotificationRepository notificationRepository;
     @Mock private GeminiService geminiService;
     @Mock private ObjectMapper objectMapper;
 
@@ -440,6 +441,8 @@ class TripServiceTest {
         tripService.deleteTrip(10L, 1L);
 
         verify(tripRepository).delete(trip);
+        verify(notificationRepository).deleteByTripId(10L);
+        verify(voteRepository).deleteByTripId(10L);
     }
 
     @Test
