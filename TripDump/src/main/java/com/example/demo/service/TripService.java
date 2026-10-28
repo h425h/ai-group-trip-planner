@@ -62,6 +62,8 @@ public class TripService {
                 .rawStartDate(request.getStartDate())
                 .rawEndDate(request.getEndDate())
                 .budget(request.getBudget() != null ? request.getBudget() : "Budget TBD")
+                .currency(request.getCurrency() != null && !request.getCurrency().isBlank()
+                        ? request.getCurrency().toUpperCase() : "USD")
                 .groupSize(request.getPeople() > 0 ? request.getPeople() : 1)
                 .status("New")
                 .imageUrl(TRIP_IMAGES[Math.abs(raw.hashCode()) % TRIP_IMAGES.length])
@@ -210,6 +212,11 @@ public class TripService {
                 .orElseThrow(() -> new IllegalArgumentException("Trip not found"));
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
+        TripMember member = tripMemberRepository.findByTripIdAndUserId(tripId, userId)
+                .orElseThrow(() -> new IllegalStateException("Not a member of this trip"));
+        if ("VIEWER".equals(member.getRole())) {
+            throw new IllegalStateException("Viewers cannot modify trip content");
+        }
         List<ItineraryStop> existing = itineraryStopRepository.findByTripIdAndDayNumberOrderByOrderIndex(tripId, dayNumber);
         int nextOrder = existing.isEmpty() ? 0 : existing.get(existing.size() - 1).getOrderIndex() + 1;
 
@@ -235,9 +242,21 @@ public class TripService {
     }
 
     @Transactional
-    public ItineraryStop setItemStatus(Long stopId, String status) {
+    public ItineraryStop setItemStatus(Long stopId, String status, Long userId) {
         ItineraryStop stop = itineraryStopRepository.findById(stopId)
                 .orElseThrow(() -> new IllegalArgumentException("Item not found"));
+
+        if (!Set.of("PROPOSED", "CONFIRMED", "REJECTED").contains(status)) {
+            throw new IllegalArgumentException("Invalid status: " + status);
+        }
+
+        Long tripId = stop.getTrip().getId();
+        TripMember member = tripMemberRepository.findByTripIdAndUserId(tripId, userId)
+                .orElseThrow(() -> new IllegalStateException("Not a member of this trip"));
+
+        if (!"OWNER".equals(member.getRole())) {
+            throw new IllegalStateException("Only the trip owner can change item status");
+        }
 
         stop.setStatus(status);
         return itineraryStopRepository.save(stop);
