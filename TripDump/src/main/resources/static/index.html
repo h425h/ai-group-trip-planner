@@ -32,10 +32,12 @@
       <div id="otpAuthCard" class="card">
         <div id="otpEntry">
           <h2>Welcome aboard.</h2>
+          <label for="otpName" class="field-label">Display name (if you're new)</label>
+          <input id="otpName" type="text" autocomplete="name" maxlength="80" placeholder="How should we call you?">
           <label for="otpEmail" class="field-label">Email address</label>
           <div class="input-icon"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 6 9 7 9-7"/></svg><input id="otpEmail" type="email" autocomplete="email" placeholder="you@example.com" required></div>
           <button id="otpRequestBtn" class="btn primary wide auth-primary">Continue with email <svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></button>
-          <p class="auth-help">We’ll email you a one-time sign-in code. New accounts are created automatically.</p>
+          <p class="auth-help">We'll email you a sign-in code. Your display name is used only if this is a new account.</p>
         </div>
         <div id="otpVerifyEntry" class="hidden">
           <span class="auth-mail-icon"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 6 9 7 9-7"/></svg></span>
@@ -524,8 +526,8 @@
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
   <script src="calendar.js?v=20261031-clean"></script>
-  <script src="destinations.js?v=20261031-clean"></script>
+  <script src="destinations.js?v=20261031-finalsweep"></script>
   <script src="trip-experience.js?v=20261031-clean"></script>
-  <script src="app.js?v=20261031-security"></script>
+  <script src="app.js?v=20261031-finalsweep"></script>
 </body>
 </html>

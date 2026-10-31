@@ -12,6 +12,8 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
+import java.time.Duration;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -51,6 +53,7 @@ class OpenAiServiceTest {
 
         HttpRequest request = request();
         assertEquals(ENDPOINT, request.uri());
+        assertEquals(Duration.ofSeconds(30), request.timeout().orElseThrow());
         assertEquals("Bearer test-key", request.headers().firstValue("Authorization").orElseThrow());
         JsonNode body = requestBody(request);
         assertEquals("gpt-6-sol", body.path("model").stringValue());
@@ -59,6 +62,18 @@ class OpenAiServiceTest {
         assertTrue(body.at("/text/format/strict").booleanValue());
         assertFalse(body.at("/text/format/schema/additionalProperties").booleanValue());
         assertEquals("Plan a day", body.at("/input/0/content/0/text").stringValue());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void timeoutReportsRetryableErrorWithoutInventingAiOutput() throws Exception {
+        when(client.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                .thenThrow(new HttpTimeoutException("timed out"));
+        AiServiceException error = assertThrows(AiServiceException.class,
+                () -> service.generate("Please keep this original input", AiResponseFormat.REPLACEMENT, List.of()));
+        assertTrue(error.getMessage().contains("too long"));
+        assertTrue(error.getMessage().contains("try"));
+        assertEquals(Duration.ofSeconds(30), request().timeout().orElseThrow());
     }
 
     @Test

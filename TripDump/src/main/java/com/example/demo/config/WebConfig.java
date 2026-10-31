@@ -1,7 +1,6 @@
 package com.example.demo.config;
 
 import org.springframework.context.annotation.Configuration;
-import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import lombok.RequiredArgsConstructor;
@@ -15,12 +14,7 @@ public class WebConfig implements WebMvcConfigurer {
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(csrf).addPathPatterns("/api/**");
-        registry.addInterceptor(sessionVersion).addPathPatterns("/api/**");
+        registry.addInterceptor(sessionVersion).addPathPatterns("/api/**", "/uploads/**");
         registry.addInterceptor(tripAccess).addPathPatterns("/api/**");
-    }
-    @Override
-    public void addResourceHandlers(ResourceHandlerRegistry registry) {
-        registry.addResourceHandler("/uploads/**")
-                .addResourceLocations("file:uploads/");
     }
 }

@@ -43,3 +43,18 @@ tasks.withType(JavaCompile).configureEach {
 tasks.named('test') {
 	useJUnitPlatform()
 }
+
+// Full NFR workload is an opt-in integration benchmark. It creates its own in-memory
+// H2 database and must not run during every ordinary unit-test build.
+tasks.named('test') {
+    useJUnitPlatform { excludeTags 'nfr-full' }
+}
+tasks.register('nfrFullTest', Test) {
+    group = 'verification'
+    description = 'Benchmark 20 distinct users, 100 trips, and 100 stops per trip using isolated H2.'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform { includeTags 'nfr-full' }
+    testLogging { showStandardStreams = true; events 'passed', 'failed' }
+    systemProperty 'java.awt.headless', 'true'
+}

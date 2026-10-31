@@ -33,6 +33,7 @@ public class TripService {
     private final ChatMessageRepository chatMessageRepository;
     private final TripLegRepository tripLegRepository;
     private final GeminiService geminiService;
+    private final UploadedMediaAccess uploadedMediaAccess;
     private final ObjectMapper objectMapper;
 
     public List<Trip> getTripsForUser(Long userId) {
@@ -343,6 +344,7 @@ public class TripService {
 
     @Transactional
     public Map<String, Object> smartAddInspiration(Long tripId, Long userId, String type, String content, String metadata) {
+        verifyUploadedInspiration(tripId, type, content);
         Trip trip = tripRepository.findById(tripId)
                 .orElseThrow(() -> new IllegalArgumentException("Trip not found"));
         User user = userRepository.findById(userId)
@@ -462,7 +464,15 @@ public class TripService {
         return result;
     }
 
+    private void verifyUploadedInspiration(Long tripId, String type, String content) {
+        if (("IMAGE".equals(type) || "VOICE".equals(type))
+                && !uploadedMediaAccess.belongsToTrip(content, tripId)) {
+            throw new IllegalArgumentException("Upload this file to the current trip before adding it.");
+        }
+    }
+
     public Inspiration addInspiration(Long tripId, Long userId, String type, String content, String metadata) {
+        verifyUploadedInspiration(tripId, type, content);
         Trip trip = tripRepository.findById(tripId)
                 .orElseThrow(() -> new IllegalArgumentException("Trip not found"));
         User user = userRepository.findById(userId)
@@ -1006,16 +1016,31 @@ public class TripService {
     }
 
     public Invitation inviteFriend(Long tripId, Long invitedById, String email, String role) {
+        // Invitees need not have a TripDump account yet; they must have a valid email.
+        String address = LoginCodeService.normalize(email);
+        String memberRole = role == null ? "EDITOR" : role.trim().toUpperCase(java.util.Locale.ROOT);
+        if (!"EDITOR".equals(memberRole) && !"VIEWER".equals(memberRole)) {
+            throw new IllegalArgumentException("Choose Editor or Viewer access.");
+        }
         Trip trip = tripRepository.findById(tripId)
                 .orElseThrow(() -> new IllegalArgumentException("Trip not found"));
+        var membership = tripMemberRepository.findByTripIdAndUserId(tripId, invitedById)
+                .orElseThrow(() -> new IllegalStateException("You are not a member of this trip"));
+        if (!"OWNER".equals(membership.getRole())) {
+            throw new IllegalStateException("Only the trip owner can invite members");
+        }
+        if (tripMemberRepository.findByTripId(tripId).stream()
+                .anyMatch(m -> address.equalsIgnoreCase(m.getUser().getEmail()))) {
+            throw new IllegalArgumentException("This person is already a member of the trip.");
+        }
+        if (invitationRepository.findByTripId(tripId).stream()
+                .anyMatch(inv -> "PENDING".equals(inv.getStatus()) && address.equalsIgnoreCase(inv.getEmail()))) {
+            throw new IllegalArgumentException("A pending invitation already exists for this address.");
+        }
         User inviter = userRepository.findById(invitedById)
                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
-
         Invitation inv = Invitation.builder()
-                .trip(trip)
-                .email(email)
-                .role(role != null ? role : "EDITOR")
-                .invitedBy(inviter)
+                .trip(trip).email(address).role(memberRole).invitedBy(inviter)
                 .build();
         return invitationRepository.save(inv);
     }

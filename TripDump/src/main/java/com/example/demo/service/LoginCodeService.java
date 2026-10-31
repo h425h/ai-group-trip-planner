@@ -49,7 +49,11 @@ public class LoginCodeService {
         return verifyCode(address, code, false);
     }
 
-    public synchronized User verifyCode(String address, String code, boolean verifiedSignupSession) {
+    public User verifyCode(String address, String code, boolean verifiedSignupSession) {
+        return verifyCode(address, code, verifiedSignupSession, null);
+    }
+
+    public synchronized User verifyCode(String address, String code, boolean verifiedSignupSession, String displayName) {
         String normalized = normalize(address);
         Challenge challenge = challenges.get(normalized);
         if (challenge == null || !challenge.expires.isAfter(clock.instant())) {
@@ -65,7 +69,7 @@ public class LoginCodeService {
                     ? "Too many incorrect attempts. Request a new code." : "Incorrect code. Please try again.");
         }
         User user = users.findByEmailIgnoreCase(normalized).orElseGet(() -> User.builder()
-                .email(normalized).name(normalized.substring(0, normalized.indexOf('@')))
+                .email(normalized).name(newAccountName(displayName, normalized))
                 .password(passwords.encode(UUID.randomUUID().toString())).build());
         // An unverified password may have been chosen by someone who does not own this email.
         if (!user.isEmailVerified() && !verifiedSignupSession)
@@ -75,6 +79,15 @@ public class LoginCodeService {
         user = users.save(user);
         challenges.remove(normalized);
         return user;
+    }
+
+    private static String newAccountName(String proposed, String email) {
+        if (proposed == null || proposed.isBlank()) return email.substring(0, email.indexOf('@'));
+        String name = proposed.trim();
+        if (name.length() > 80 || name.length() < 2 || name.chars().anyMatch(Character::isISOControl)) {
+            throw new IllegalArgumentException("Display name must be between 2 and 80 characters.");
+        }
+        return name;
     }
 
     public static String normalize(String address) {

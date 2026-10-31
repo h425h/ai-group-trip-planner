@@ -42,7 +42,7 @@ public class AuthController {
 
     @PostMapping("/code/verify")
     public ResponseEntity<?> verifyCode(@RequestBody Map<String, String> body, HttpServletRequest request) {
-        return signedIn(loginCodes.verifyCode(body.get("email"), body.get("code")), request);
+        return signedIn(loginCodes.verifyCode(body.get("email"), body.get("code"), false, body.get("name")), request);
     }
 
     @PostMapping("/signup")

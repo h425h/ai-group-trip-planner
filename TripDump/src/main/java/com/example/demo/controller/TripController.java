@@ -142,6 +142,8 @@ public class TripController {
             Inspiration insp = tripService.addInspiration(id, userId,
                     request.getType(), request.getContent(), request.getMetadata());
             return ResponseEntity.ok(insp);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         } catch (IllegalStateException e) {
             return ResponseEntity.status(401).body(Map.of("error", e.getMessage()));
         }
@@ -157,6 +159,8 @@ public class TripController {
             return ResponseEntity.ok(result);
         } catch (AiServiceException e) {
             return ResponseEntity.status(503).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         } catch (IllegalStateException e) {
             return ResponseEntity.status(401).body(Map.of("error", e.getMessage()));
         }
@@ -404,8 +408,7 @@ public class TripController {
         try {
             Long userId = getUserId(session);
             assertNotViewer(id, userId);
-            String email = body.get("email");
-            if (email == null || email.isBlank()) return ResponseEntity.badRequest().body(Map.of("error", "Email required"));
+            String email = LoginCodeService.normalize(body.get("email"));
             String role = body.getOrDefault("role", "EDITOR");
 
             TripDetailResponse detail = tripService.getTripDetail(id, userId);
@@ -426,8 +429,10 @@ public class TripController {
                 result.put("warning", "This trip was set for " + groupSize + " travellers but already has " + currentMembers + " members. The invitation was still sent.");
             }
             return ResponseEntity.ok(result);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         } catch (IllegalStateException e) {
-            return ResponseEntity.status(401).body(Map.of("error", e.getMessage()));
+            return ResponseEntity.status(403).body(Map.of("error", e.getMessage()));
         }
     }
 

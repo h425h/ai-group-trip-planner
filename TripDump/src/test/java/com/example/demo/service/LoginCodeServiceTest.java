@@ -42,6 +42,21 @@ class LoginCodeServiceTest {
         assertEquals("new@example.com",user.getEmail());
         assertTrue(user.isEmailVerified()); assertTrue(user.getPassword().startsWith("$2"));
     }
+    @Test void newEmailCodeAccountUsesChosenDisplayName() {
+        String code = request("new@example.com");
+        when(users.findByEmailIgnoreCase("new@example.com")).thenReturn(Optional.empty());
+        when(users.save(any())).thenAnswer(i -> i.getArgument(0));
+        User user = codes.verifyCode("new@example.com", code, false, "  My Display Name  ");
+        assertEquals("My Display Name", user.getName());
+    }
+    @Test void existingEmailCodeAccountNameIsNotOverwritten() {
+        User existing = User.builder().email("existing@example.com").name("Old Name").build();
+        String code = request("existing@example.com");
+        when(users.findByEmailIgnoreCase("existing@example.com")).thenReturn(Optional.of(existing));
+        when(users.save(any())).thenAnswer(i -> i.getArgument(0));
+        codes.verifyCode("existing@example.com", code, false, "New Name");
+        assertEquals("Old Name", existing.getName());
+    }
     @Test void codeIsBoundToEmail() {
         String code=request("first@example.com");
         assertThrows(IllegalArgumentException.class,()->codes.verifyCode("second@example.com",code));

@@ -25,7 +25,7 @@ class AuthControllerTest {
     @Test void successfulOtpRotatesSessionAndSetsUser() {
         var codes=mock(LoginCodeService.class);
         var user=User.builder().id(8L).email("test@example.com").build();
-        when(codes.verifyCode("test@example.com","123456")).thenReturn(user);
+        when(codes.verifyCode("test@example.com","123456", false, null)).thenReturn(user);
         var csrf = mock(com.example.demo.config.CsrfTokenService.class);
         when(csrf.rotate(any())).thenReturn("new-token");
         var controller=new AuthController(mock(AuthService.class),codes,mock(PasswordResetService.class),csrf, mock(LoginAttemptLimiter.class));

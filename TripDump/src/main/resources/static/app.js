@@ -1366,6 +1366,7 @@ function renderInspire(c) {
             const file = e.target.files[0]; if (!file) return;
             const formData = new FormData();
             formData.append('file', file);
+            formData.append('tripId', String(tripDetail.trip.id));
             try {
                 const res = await uploadWithCsrf('/api/upload', formData);
                 const data = await res.json();
@@ -1492,6 +1493,7 @@ function renderInspire(c) {
                     const blob = new Blob(chunks, { type: 'audio/webm' });
                     const formData = new FormData();
                     formData.append('file', blob, 'voice-note.webm');
+                    formData.append('tripId', String(tripDetail.trip.id));
                     try {
                         const res = await uploadWithCsrf('/api/upload', formData);
                         const data = await res.json();
@@ -2944,7 +2946,7 @@ function renderFriends(c) {
                     <div class="role-pill-list hidden" data-uid="${m.userId}">
                       <button data-role="EDITOR" class="${m.role === 'EDITOR' ? 'active' : ''}">
                         <div style="font-weight:600">Editor</div>
-                        <div class="muted" style="font-size:11px;margin-top:2px">Can edit itinerary, add expenses, invite friends</div>
+                        <div class="muted" style="font-size:11px;margin-top:2px">Can edit itinerary and add expenses</div>
                       </button>
                       <button data-role="VIEWER" class="${m.role === 'VIEWER' ? 'active' : ''}">
                         <div style="font-weight:600">Viewer</div>
@@ -2968,29 +2970,32 @@ function renderFriends(c) {
             </div>`).join('')}
         ` : ''}
       </div>
-      ${!isViewer() ? `
+      ${owner ? `
       <div class="panel">
         <h3>Invite a friend</h3>
-        <p class="muted">Search your friends or enter an email.</p>
+        <p class="muted">Invite by email, including someone who hasn't joined TripDump yet.</p>
         <div class="friend-search-wrap" style="margin-top:20px">
-          <input id="inviteEmail" placeholder="Search friends or enter email..." autocomplete="off">
+          <input id="inviteEmail" type="email" placeholder="friend@example.com" autocomplete="email" required>
           <div id="inviteFriendResults" class="friend-search-results hidden"></div>
         </div>
-        <button id="invite" class="btn primary wide">Send invitation</button>
+        <label for="inviteRole" class="field-label">Invitation access</label>
+        <select id="inviteRole"><option value="EDITOR">Editor</option><option value="VIEWER">Viewer</option></select>
+        <button id="invite" class="btn primary wide">Create invitation</button>
       </div>
       ` : ''}
     </div>`;
 
     if ($('invite')) $('invite').onclick = async () => {
-        const email = $('inviteEmail').value.trim();
-        if (!email) return say('Enter an email first');
+        const emailInput = $('inviteEmail');
+        if (!emailInput.reportValidity() || !emailInput.value.trim()) return say('Enter a valid email address');
+        const email = emailInput.value.trim();
         try {
-            const result = await api('/api/trips/' + tripDetail.trip.id + '/invite', { method: 'POST', body: JSON.stringify({ email }) });
+            const result = await api('/api/trips/' + tripDetail.trip.id + '/invite', { method: 'POST', body: JSON.stringify({ email, role: $('inviteRole').value }) });
             await refreshTrip(); renderFriends(c);
             if (result.warning) {
                 say(result.warning);
             } else {
-                say('Invitation sent');
+                say('Invitation created. The recipient can accept after joining TripDump.');
             }
         } catch (e) { say(e.message); }
     };
@@ -3511,6 +3516,7 @@ if ($('editImageUpload')) {
         if (!file) return;
         const formData = new FormData();
         formData.append('file', file);
+        formData.append('tripId', String(tripDetail.trip.id));
         try {
             const res = await uploadWithCsrf('/api/upload', formData);
             const data = await res.json();
@@ -4037,6 +4043,7 @@ function resetOtpEntry() {
     if ($('authPassword')) $('authPassword').value = '';
     if ($('authEmail')) $('authEmail').value = '';
     if ($('otpEmail')) $('otpEmail').value = '';
+    if ($('otpName')) $('otpName').value = '';
     if ($('resetCode')) $('resetCode').value = '';
     if ($('resetNewPassword')) $('resetNewPassword').value = '';
     if ($('resetConfirmPassword')) $('resetConfirmPassword').value = '';
@@ -4150,7 +4157,11 @@ if ($('otpVerifyBtn')) $('otpVerifyBtn').onclick=async()=>{
     const code=$('otpCode').value.trim();
     if (!/^[0-9]{6}$/.test(code)) { showOtpError('Enter the 6-digit code from your email.'); return; }
     const btn=$('otpVerifyBtn'); btn.disabled=true; btn.classList.add('loading'); showOtpError('');
-    try { currentUser=await api('/api/auth/code/verify',{method:'POST',body:JSON.stringify({email:otpAddress,code})}); await enterApp(); }
+    try {
+        const name = $('otpName')?.value.trim() || '';
+        currentUser = await api('/api/auth/code/verify', {method:'POST', body:JSON.stringify({email:otpAddress,code,name})});
+        await enterApp();
+    }
     catch(e) { showOtpError(e.message); }
     finally { btn.disabled=false; btn.classList.remove('loading'); }
 };

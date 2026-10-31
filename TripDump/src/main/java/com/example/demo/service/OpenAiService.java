@@ -78,7 +78,7 @@ public class OpenAiService {
                     "text", Map.of("format", Map.of("type", "json_schema", "name", format.name().toLowerCase(Locale.ROOT),
                             "strict", true, "schema", format.schema())));
             HttpRequest request = HttpRequest.newBuilder(endpoint)
-                    .timeout(Duration.ofSeconds(90))
+                    .timeout(Duration.ofSeconds(30))
                     .header("Authorization", "Bearer " + apiKey)
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(requestBody)))
