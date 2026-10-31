@@ -6,7 +6,7 @@
   <title>TripDump — A little planning. A world of possibilities.</title>
   <meta name="theme-color" content="#183f36">
   <meta name="description" content="Bring your travel ideas, plans, people and budgets together. Plan your next trip with TripDump.">
-  <link rel="stylesheet" href="style.css?v=20261019">
+  <link rel="stylesheet" href="style.css?v=20261031-auth">
   <link rel="stylesheet" href="calendar.css?v=20261019">
   <link rel="stylesheet" href="destinations.css?v=20261019b">
   <link rel="stylesheet" href="trip-experience.css?v=20261019b">
@@ -24,28 +24,21 @@
     <div class="art">
       <div class="brand"><span class="logo" aria-hidden="true"><svg width="25" height="25" viewBox="0 0 26 26" fill="none"><path d="m4 20 7-15 4 8 7-7-5 15-5-7-8 6Z" fill="currentColor"/></svg></span><b>TripDump<span class="brand-dot">.</span></b></div>
       <div class="auth-art-content">
-        <span class="eyebrow">GREAT TRIPS START WITH AN IDEA</span>
         <h1>A little planning.<br>A world of<br><em>possibilities.</em></h1>
-        <p>Turn your someday ideas into your next great adventure. All your plans, all your people, one place.</p>
-        <div class="auth-art-tags"><span><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="5" r="2"/><circle cx="19" cy="19" r="2"/><path d="M7 5h8a4 4 0 0 1 0 8H9a3 3 0 0 0 0 6h8"/></svg> Plan together</span><span><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5L12 3ZM20 2v4M18 4h4"/></svg> Explore with AI</span></div>
       </div>
-      <div class="art-caption"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg> Somewhere worth slowing down for <span>46° 37′ N · 12° 18′ E</span></div>
     </div>
     <div class="form">
       <div class="auth-mobile-brand brand"><span class="logo" aria-hidden="true"><svg width="25" height="25" viewBox="0 0 26 26" fill="none"><path d="m4 20 7-15 4 8 7-7-5 15-5-7-8 6Z" fill="currentColor"/></svg></span><b>TripDump.</b></div>
       <div id="otpAuthCard" class="card">
         <div id="otpEntry">
-          <span class="eyebrow">YOUR NEXT ADVENTURE AWAITS</span>
           <h2>Welcome aboard.</h2>
-          <p class="auth-description">A fresh adventure or a familiar escape.<br>Let’s make it happen.</p>
           <label for="otpEmail" class="field-label">Email address</label>
           <div class="input-icon"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 6 9 7 9-7"/></svg><input id="otpEmail" type="email" autocomplete="email" placeholder="you@example.com" required></div>
           <button id="otpRequestBtn" class="btn primary wide auth-primary">Continue with email <svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></button>
-          <p class="auth-help">We’ll send you a one-time code. No password needed.<br>New here? Your account is created automatically.</p>
+          <p class="auth-help">We’ll email you a one-time sign-in code. New accounts are created automatically.</p>
         </div>
         <div id="otpVerifyEntry" class="hidden">
           <span class="auth-mail-icon"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 6 9 7 9-7"/></svg></span>
-          <span class="eyebrow">ONE QUICK STEP</span>
           <h2>Check your inbox.</h2>
           <p class="auth-description">Enter the sign-in code we sent to<br><strong id="otpEmailDisplay"></strong>.</p>
           <label for="otpCode" class="field-label">Verification code</label>
@@ -57,13 +50,10 @@
         <div id="otpError" class="error hidden" role="alert"></div>
         <div class="auth-divider"><span>OR</span></div>
         <button id="authPasswordToggle" class="btn wide password-toggle">Sign in with a password</button>
-        <p class="auth-assurance"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6l8-3Z"/><path d="m8 12 3 3 5-6"/></svg> Your plans are yours. We keep them that way.</p>
       </div>
 
       <div id="passwordAuthCard" class="card hidden">
-        <div id="authMode" class="eyebrow">WELCOME BACK</div>
-        <h2 id="authTitle">Ready to plan?</h2>
-        <p class="auth-description">Good to see you. Your next adventure is waiting.</p>
+        <h2 id="authTitle">Sign in</h2>
         <div id="authError" class="error hidden" role="alert"></div>
         <input id="signupName" class="hidden" placeholder="Full name" aria-label="Full name" autocomplete="name">
         <label for="authEmail" class="field-label">Email address</label>
@@ -71,17 +61,17 @@
         <label for="authPassword" class="field-label">Password</label>
         <input id="authPassword" type="password" placeholder="Your password" autocomplete="current-password">
         <input id="authPasswordConfirm" class="hidden" type="password" placeholder="Confirm password" aria-label="Confirm password" autocomplete="new-password">
+        <button id="forgotPasswordBtn" type="button" class="btn btn-text auth-forgot">Forgot password?</button>
         <div id="passwordHint" class="hidden auth-help">At least 8 characters, with uppercase, lowercase and a number.</div>
         <button id="login" class="btn primary wide auth-primary">Log in <svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></button>
         <button id="authToggle" class="btn btn-text wide">New here? Create an account</button>
-        <div class="auth-divider"><span>MORE WAYS TO EXPLORE</span></div>
+        <div class="auth-divider"><span>OR</span></div>
         <button id="authOtpToggle" class="btn wide"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 6 9 7 9-7"/></svg> Sign in with an email code</button>
         <button id="demoAccountBtn" class="btn btn-text wide">Try the demo account <svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></button>
       </div>
 
       <div id="verifyCard" class="card hidden">
         <span class="auth-mail-icon"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 6 9 7 9-7"/></svg></span>
-        <div class="eyebrow">VERIFY YOUR EMAIL</div>
         <h2>Check your inbox.</h2>
         <p class="auth-description">We sent a 6-character code to <b id="verifyEmailDisplay"></b>. Enter it below to get started.</p>
         <div id="verifyError" class="error hidden" role="alert"></div>
@@ -91,7 +81,29 @@
         <button id="resendBtn" class="btn btn-text wide">Resend code</button>
         <button id="backToLogin" class="btn btn-text wide"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m5-5-5 5 5 5"/></svg> Back to login</button>
       </div>
-      <div class="auth-footer">Made for the moments that matter.</div>
+      <div id="resetPasswordCard" class="card hidden">
+        <h2 id="resetTitle">Reset password</h2>
+        <div id="resetError" class="error hidden" role="alert"></div>
+        <div id="resetRequestStep">
+          <p class="auth-description">Enter your email to receive a six-digit reset code.</p>
+          <label for="resetEmail" class="field-label">Email address</label>
+          <input id="resetEmail" type="email" placeholder="you@example.com" autocomplete="email" required>
+          <button id="resetRequestBtn" class="btn primary wide auth-primary">Send reset code</button>
+        </div>
+        <div id="resetConfirmStep" class="hidden">
+          <p class="auth-description" id="resetSentMessage" role="status">If your account exists, check your email for a reset code.</p>
+          <label for="resetCode" class="field-label">Six-digit code</label>
+          <input id="resetCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000">
+          <label for="resetNewPassword" class="field-label">New password</label>
+          <input id="resetNewPassword" type="password" autocomplete="new-password" placeholder="New password">
+          <label for="resetConfirmPassword" class="field-label">Confirm new password</label>
+          <input id="resetConfirmPassword" type="password" autocomplete="new-password" placeholder="Confirm new password">
+          <p class="auth-requirement">At least 8 characters, including uppercase, lowercase, and a number.</p>
+          <button id="resetConfirmBtn" class="btn primary wide auth-primary">Reset password</button>
+          <button id="resetResendBtn" class="btn btn-text wide" type="button">Send a new code</button>
+        </div>
+        <button id="resetBackBtn" class="btn btn-text wide" type="button">Back to sign in</button>
+      </div>
     </div>
   </section>
 
@@ -106,13 +118,7 @@
         <button id="navCalendar"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18M8 15h2M14 15h2M8 18h2"/></svg><span>Calendar</span></button>
         <button id="navFriends"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/><circle cx="9" cy="7" r="4"/></svg><span>Travel friends</span></button>
       </nav>
-      <div class="sidebar-note">
-        <svg width="120" height="64" viewBox="0 0 120 64" fill="none" aria-hidden="true"><path d="M10 52C4 21 55 65 55 34S99 8 108 22" stroke="#a6c3a0" stroke-dasharray="3 5" stroke-width="1.5"/><circle cx="10" cy="52" r="4" fill="#d9e8b6"/><path d="m100 17 15-2-8 13-1-8-6-3Z" fill="#d9e8b6"/></svg>
-        <p>A little less scrolling.<br>A little more exploring.</p>
-        <span>Let’s go somewhere good.</span>
-      </div>
       <button id="navSettings" class="sidebar-settings"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 3-1 3-3 1-2 4 2 3v4l4 3 3-1 3 1 4-3v-4l2-3-2-4-3-1-1-3z"/><circle cx="12" cy="12" r="3"/></svg><span>Account & preferences</span></button>
-      <div class="sidebar-footnote"><span class="status-dot"></span> Your next chapter, together.</div>
     </aside>
 
     <header class="top">
@@ -135,19 +141,15 @@
 
     <main id="dashboard">
       <div class="heading dashboard-heading">
-        <div><div id="dashboardGreeting" class="eyebrow">A WORLD OF POSSIBILITIES</div><h2>Where to next?</h2><p class="page-description">Good company. Great places. Every detail in one place.</p></div>
+        <div><div id="dashboardGreeting" class="dashboard-greeting"></div><h2>Where to next?</h2></div>
         <button id="newTrip" class="btn primary"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Plan a new trip</button>
       </div>
-      <section class="dashboard-banner" aria-label="Your travel workspace">
-        <div class="banner-copy"><span class="eyebrow">GO TOGETHER, GO FURTHER</span><h3>Make room for<br><em>a little adventure.</em></h3><p>Turn all those “we should go” moments into plans.</p><button id="dashboardExploreBtn" class="banner-link">Explore destinations <svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></button></div>
-        <div class="banner-landscape" role="img" aria-label="A peaceful mountain lake surrounded by the Alps"><div class="landscape-label"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg> THE WORLD IS WAITING</div></div>
-      </section>
       <section class="dashboard-stats" aria-label="Travel at a glance">
         <div class="stat-card"><span class="stat-icon"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18-6 3V6l6-3 6 3 6-3v15l-6 3-6-3ZM9 3v15M15 6v15"/></svg></span><div><span class="stat-label">Total trips</span><strong id="statTrips">0</strong></div><span class="stat-note">Ideas taking shape</span></div>
         <div class="stat-card"><span class="stat-icon amber"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18M8 15h2M14 15h2M8 18h2"/></svg></span><div><span class="stat-label">Upcoming adventures</span><strong id="statUpcoming">0</strong></div><span class="stat-note">Something to look forward to</span></div>
         <div class="stat-card"><span class="stat-icon blue"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><div><span class="stat-label">Days of discovery</span><strong id="statDays">0</strong></div><span class="stat-note">Time well spent</span></div>
       </section>
-      <div class="trips-section-heading"><div><h3>Your journeys <span id="tripCount" class="count-pill">0</span></h3><p class="muted">From the first idea to the final itinerary.</p></div><label class="trip-search" for="tripSearch"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="7.2"/><path d="m16 16 4.5 4.5"/></svg><input id="tripSearch" type="search" placeholder="Find a trip…" aria-label="Search your trips"></label></div>
+      <div class="trips-section-heading"><div><h3>Your journeys <span id="tripCount" class="count-pill">0</span></h3></div><label class="trip-search" for="tripSearch"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="7.2"/><path d="m16 16 4.5 4.5"/></svg><input id="tripSearch" type="search" placeholder="Find a trip…" aria-label="Search your trips"></label></div>
       <div id="tripGrid" class="grid" aria-live="polite"></div>
       <footer class="workspace-footer">A little planning. A world of possibilities.<span>TripDump</span></footer>
     </main>
@@ -155,7 +157,7 @@
     <main id="exploreView" class="hidden"></main>
 
     <main id="friendsView" class="hidden">
-      <div class="heading"><div><div class="eyebrow">BETTER TOGETHER</div><h2>Your kind of people.</h2><p class="page-description">Find your friends. Share a plan. Make a memory.</p></div><button id="backFromFriends" class="btn"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m5-5-5 5 5 5"/></svg> Back to trips</button></div>
+      <div class="heading"><div><h2>Your kind of people.</h2></div><button id="backFromFriends" class="btn"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m5-5-5 5 5 5"/></svg> Back to trips</button></div>
       <div id="friendsContent"></div>
     </main>
 
@@ -174,7 +176,7 @@
       <section class="trip-main">
         <div class="hero" id="heroSection">
           <a id="heroCredit" class="hero-credit hidden" target="_blank" rel="noopener noreferrer"></a>
-          <div class="hero-content"><div><div class="eyebrow">YOUR NEXT GREAT ADVENTURE</div><h2 id="heroTitle"></h2><p id="heroMeta"></p></div><button id="editTripBtn" class="btn hidden">Edit trip</button></div>
+          <div class="hero-content"><div><h2 id="heroTitle"></h2><p id="heroMeta"></p></div><button id="editTripBtn" class="btn hidden">Edit trip</button></div>
         </div>
         <div id="content"></div>
       </section>
@@ -521,9 +523,9 @@
   <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
-  <script src="calendar.js?v=20261019"></script>
-  <script src="destinations.js?v=20261019b"></script>
-  <script src="trip-experience.js?v=20261019b"></script>
-  <script src="app.js?v=20261019b"></script>
+  <script src="calendar.js?v=20261031-clean"></script>
+  <script src="destinations.js?v=20261031-clean"></script>
+  <script src="trip-experience.js?v=20261031-clean"></script>
+  <script src="app.js?v=20261031-authb"></script>
 </body>
 </html>

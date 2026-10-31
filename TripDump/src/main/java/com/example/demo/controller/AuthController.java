@@ -4,6 +4,7 @@ import com.example.demo.dto.*;
 import com.example.demo.model.User;
 import com.example.demo.service.AuthService;
 import com.example.demo.service.LoginCodeService;
+import com.example.demo.service.PasswordResetService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
@@ -17,6 +18,7 @@ import java.util.Map;
 public class AuthController {
     private final AuthService authService;
     private final LoginCodeService loginCodes;
+    private final PasswordResetService passwordResets;
 
     private ResponseEntity<User> signedIn(User user, HttpServletRequest request) {
         request.getSession();
@@ -56,6 +58,18 @@ public class AuthController {
     @PostMapping("/resend-verification")
     public ResponseEntity<?> resendVerification(@RequestBody Map<String, String> body, HttpServletRequest request) {
         return requestCode(body, request);
+    }
+
+    @PostMapping("/password/reset/request")
+    public ResponseEntity<?> requestPasswordReset(@RequestBody Map<String, String> body, HttpServletRequest request) {
+        passwordResets.requestReset(body.get("email"), request.getRemoteAddr());
+        return ResponseEntity.ok(Map.of("message", "If this email has an account, a reset code has been sent.", "expiresIn", 600));
+    }
+
+    @PostMapping("/password/reset/confirm")
+    public ResponseEntity<?> confirmPasswordReset(@RequestBody Map<String, String> body) {
+        passwordResets.resetPassword(body.get("email"), body.get("code"), body.get("password"));
+        return ResponseEntity.ok(Map.of("message", "Password updated. Sign in with your new password."));
     }
 
     @PostMapping("/login")

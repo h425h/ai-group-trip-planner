@@ -271,6 +271,8 @@ function showVerifyScreen(email) {
     $('verifyEmailDisplay').textContent = email;
     $('verifyCard').classList.remove('hidden');
     $('passwordAuthCard').classList.add('hidden');
+    $('otpAuthCard').classList.add('hidden');
+    $('resetPasswordCard').classList.add('hidden');
     $('verifyError').classList.add('hidden');
     $('verifyCode').value = '';
     $('verifyCode').focus();
@@ -278,7 +280,6 @@ function showVerifyScreen(email) {
 
 function hideVerifyScreen() {
     $('verifyCard').classList.add('hidden');
-    $('passwordAuthCard').classList.remove('hidden');
     pendingVerificationEmail = null;
 }
 
@@ -288,10 +289,10 @@ if ($('authToggle')) {
         $('signupName').classList.toggle('hidden', !signupMode);
         $('authPasswordConfirm').classList.toggle('hidden', !signupMode);
         $('passwordHint').classList.toggle('hidden', !signupMode);
-        $('authMode').textContent = signupMode ? 'START PLANNING' : 'WELCOME BACK';
-        $('authTitle').textContent = signupMode ? 'Create your account' : 'Ready to plan?';
+        $('authTitle').textContent = signupMode ? 'Create account' : 'Sign in';
         $('login').textContent = signupMode ? 'Create account' : 'Log in';
-        $('authToggle').textContent = signupMode ? 'Already have an account? Log in' : 'New here? Create an account';
+        $('authToggle').textContent = signupMode ? 'Already have an account? Sign in' : 'New here? Create an account';
+        $('forgotPasswordBtn').classList.toggle('hidden', signupMode);
         $('authError').classList.add('hidden');
     };
 }
@@ -379,14 +380,15 @@ if ($('resendBtn')) {
 if ($('backToLogin')) {
     $('backToLogin').onclick = () => {
         hideVerifyScreen();
+        $('passwordAuthCard').classList.remove('hidden');
         signupMode = false;
         $('signupName').classList.add('hidden');
         $('authPasswordConfirm').classList.add('hidden');
         $('passwordHint').classList.add('hidden');
-        $('authMode').textContent = 'WELCOME BACK';
-        $('authTitle').textContent = 'Ready to plan?';
+        $('authTitle').textContent = 'Sign in';
         $('login').textContent = 'Log in';
         $('authToggle').textContent = 'New here? Create an account';
+        $('forgotPasswordBtn').classList.remove('hidden');
     };
 }
 
@@ -588,10 +590,10 @@ if ($('logout')) {
         if (friendInterval) clearInterval(friendInterval);
         document.querySelectorAll('.modal-bg').forEach(m => m.classList.add('hidden'));
         document.querySelectorAll('dialog[open]').forEach(d => d.close());
+        hideVerifyScreen();
         resetOtpEntry();
         currentUser = null; tripDetail = null;
         $('app').classList.add('hidden'); $('auth').classList.remove('hidden'); $('menu').classList.add('hidden');
-        hideVerifyScreen();
         say('Logged out');
     };
 }
@@ -899,6 +901,7 @@ if ($('deleteAccount')) {
                     await api('/api/auth/account', { method: 'DELETE' });
                     currentUser = null; tripDetail = null;
                     $('accountModal').classList.add('hidden');
+                    resetOtpEntry();
                     $('app').classList.add('hidden'); $('auth').classList.remove('hidden');
                     say('Account deleted');
                 } catch (e) { say(e.message); }
@@ -3861,7 +3864,6 @@ if ($('navFriends')) $('navFriends').onclick = showFriendsPage;
 if ($('navSettings')) $('navSettings').onclick = () => $('accountBtn').click();
 if ($('navCalendar')) $('navCalendar').onclick = showCalendarOverview;
 if ($('navExplore')) $('navExplore').onclick = showTravelAtlas;
-if ($('dashboardExploreBtn')) $('dashboardExploreBtn').onclick = showTravelAtlas;
 async function showTravelAtlas() {
     stopChatPolling(); stopTripPolling(); tripDetail=null; hideCalendarOverview();
     ['dashboard','tripView','friendsView'].forEach(id=>$(id).classList.add('hidden'));
@@ -3879,9 +3881,9 @@ async function showCalendarOverview() {
     main.innerHTML = '<p class="muted" role="status">Loading your calendar…</p>';
     try {
         const trips = await api('/api/trips');
-        main.innerHTML = '<div class="heading"><div><div class="muted">EVERY PLAN, IN ONE PLACE</div><h2>Your calendar</h2></div><div><label for="calendarTripSelect" class="muted">Choose a trip</label><select id="calendarTripSelect" style="min-width:200px;max-width:320px"></select></div></div><div id="calendarOverviewContent"></div>';
+        main.innerHTML = '<div class="heading"><div><h2>Your calendar</h2></div><div><label for="calendarTripSelect" class="muted">Choose a trip</label><select id="calendarTripSelect" style="min-width:200px;max-width:320px"></select></div></div><div id="calendarOverviewContent"></div>';
         if (!trips.length) {
-            $('calendarOverviewContent').innerHTML='<div class="panel"><h3>Your next adventure starts with a trip</h3><p class="muted">Create a trip with travel dates, then add activities to your calendar.</p><button id="calendarCreateTrip" class="btn primary">Create your first trip</button></div>';
+            $('calendarOverviewContent').innerHTML='<div class="panel"><h3>No trips yet</h3><p class="muted">Create a trip with travel dates, then add activities to your calendar.</p><button id="calendarCreateTrip" class="btn primary">Create your first trip</button></div>';
             $('calendarCreateTrip').onclick=showModal; $('calendarTripSelect').disabled=true; return;
         }
         trips.forEach(t => { const option=document.createElement('option'); option.value=t.id; option.textContent=t.title; $('calendarTripSelect').appendChild(option); });
@@ -3912,7 +3914,22 @@ function showOtpError(message) {
 function resetOtpEntry() {
     otpAddress=''; clearInterval(otpCooldownTimer);
     $('otpAuthCard')?.classList.remove('hidden'); $('passwordAuthCard')?.classList.add('hidden');
-    $('verifyCard')?.classList.add('hidden'); $('otpEntry')?.classList.remove('hidden');
+    $('verifyCard')?.classList.add('hidden'); $('resetPasswordCard')?.classList.add('hidden');
+    signupMode = false;
+    $('signupName')?.classList.add('hidden');
+    $('authPasswordConfirm')?.classList.add('hidden');
+    $('passwordHint')?.classList.add('hidden');
+    if ($('forgotPasswordBtn')) $('forgotPasswordBtn').classList.remove('hidden');
+    if ($('authTitle')) $('authTitle').textContent = 'Sign in';
+    if ($('authToggle')) $('authToggle').textContent = 'New here? Create an account';
+    if ($('login')) $('login').textContent = 'Log in';
+    if ($('authPassword')) $('authPassword').value = '';
+    if ($('authEmail')) $('authEmail').value = '';
+    if ($('otpEmail')) $('otpEmail').value = '';
+    if ($('resetCode')) $('resetCode').value = '';
+    if ($('resetNewPassword')) $('resetNewPassword').value = '';
+    if ($('resetConfirmPassword')) $('resetConfirmPassword').value = '';
+    $('otpEntry')?.classList.remove('hidden');
     $('otpVerifyEntry')?.classList.add('hidden');
     if ($('otpCode')) $('otpCode').value=''; showOtpError('');
 }
@@ -3937,6 +3954,82 @@ async function requestLoginCode(resend=false) {
     } catch(e) { showOtpError(e.message); }
     finally { btn.classList.remove('loading'); btn.disabled=false; updateOtpCooldown(); }
 }
+// Password recovery: separate challenge from sign-in. Resetting a password does not create a session.
+let resetAddress = '';
+function resetPasswordError(message) {
+    $('resetError').textContent = message;
+    $('resetError').classList.toggle('hidden', !message);
+}
+function showPasswordSignIn() {
+    $('resetPasswordCard').classList.add('hidden');
+    $('passwordAuthCard').classList.remove('hidden');
+    $('otpAuthCard').classList.add('hidden');
+    $('verifyCard').classList.add('hidden');
+}
+if ($('forgotPasswordBtn')) $('forgotPasswordBtn').onclick = () => {
+    $('passwordAuthCard').classList.add('hidden');
+    $('otpAuthCard').classList.add('hidden');
+    $('resetPasswordCard').classList.remove('hidden');
+    $('resetRequestStep').classList.remove('hidden');
+    $('resetConfirmStep').classList.add('hidden');
+    $('resetTitle').textContent = 'Reset password';
+    $('resetEmail').value = $('authEmail').value.trim();
+    resetPasswordError('');
+    $('resetEmail').focus();
+};
+if ($('resetBackBtn')) $('resetBackBtn').onclick = showPasswordSignIn;
+async function requestPasswordResetCode() {
+    const address = $('resetEmail').value.trim().toLowerCase();
+    if (!$('resetEmail').reportValidity()) return;
+    const btn = $('resetRequestBtn');
+    btn.disabled = true; resetPasswordError('');
+    try {
+        await api('/api/auth/password/reset/request', { method: 'POST', body: JSON.stringify({ email: address }) });
+        resetAddress = address;
+        $('resetRequestStep').classList.add('hidden');
+        $('resetConfirmStep').classList.remove('hidden');
+        $('resetTitle').textContent = 'Check your inbox';
+        $('resetCode').value = '';
+        $('resetCode').focus();
+    } catch (e) { resetPasswordError(e.message); }
+    finally { btn.disabled = false; }
+}
+if ($('resetRequestBtn')) $('resetRequestBtn').onclick = requestPasswordResetCode;
+if ($('resetResendBtn')) $('resetResendBtn').onclick = async () => {
+    const btn = $('resetResendBtn'); btn.disabled = true; resetPasswordError('');
+    try {
+        await api('/api/auth/password/reset/request', { method: 'POST', body: JSON.stringify({ email: resetAddress }) });
+        say('If the account exists, another code has been sent.');
+    } catch(e) { resetPasswordError(e.message); }
+    finally { btn.disabled = false; }
+};
+if ($('resetConfirmBtn')) $('resetConfirmBtn').onclick = async () => {
+    const code = $('resetCode').value.trim();
+    const password = $('resetNewPassword').value;
+    if (!/^[0-9]{6}$/.test(code)) { resetPasswordError('Enter the six-digit code.'); return; }
+    if (password !== $('resetConfirmPassword').value) { resetPasswordError('Passwords do not match.'); return; }
+    if (password.length < 8 || !/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/[0-9]/.test(password)) {
+        resetPasswordError('Use at least 8 characters, including uppercase, lowercase, and a number.'); return;
+    }
+    const btn = $('resetConfirmBtn'); btn.disabled = true; resetPasswordError('');
+    try {
+        await api('/api/auth/password/reset/confirm', { method: 'POST', body: JSON.stringify({ email: resetAddress, code, password }) });
+        $('authEmail').value = resetAddress;
+        $('authPassword').value = '';
+        $('resetNewPassword').value = '';
+        $('resetConfirmPassword').value = '';
+        showPasswordSignIn();
+        say('Password updated. Sign in with your new password.');
+        $('authPassword').focus();
+    } catch (e) { resetPasswordError(e.message); }
+    finally { btn.disabled = false; }
+};
+if ($('resetEmail')) $('resetEmail').addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); requestPasswordResetCode(); }
+});
+if ($('resetCode')) $('resetCode').addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); $('resetConfirmBtn').click(); }
+});
 if ($('authPasswordToggle')) $('authPasswordToggle').onclick=()=>{ $('otpAuthCard').classList.add('hidden'); $('passwordAuthCard').classList.remove('hidden'); $('authEmail').focus(); };
 if ($('authOtpToggle')) $('authOtpToggle').onclick=resetOtpEntry;
 if ($('otpBackBtn')) $('otpBackBtn').onclick=resetOtpEntry;
