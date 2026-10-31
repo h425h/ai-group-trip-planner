@@ -23,6 +23,7 @@ import java.util.regex.Pattern;
 public class TripController {
 
     private final TripService tripService;
+    private final DayQuickActionService dayQuickActions;
     private final VoteService voteService;
     private final ExpenseService expenseService;
     private final MembershipService membershipService;
@@ -230,6 +231,57 @@ public class TripController {
             return ResponseEntity.status(401).body(Map.of("error", e.getMessage()));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PostMapping("/{id}/itinerary/quick-actions/preview")
+    public ResponseEntity<?> previewDayQuickAction(@PathVariable Long id, @RequestBody Map<String, Object> body,
+            HttpSession session) {
+        try {
+            Long userId = getUserId(session);
+            int dayNumber = Integer.parseInt(String.valueOf(body.getOrDefault("dayNumber", "1")));
+            String action = String.valueOf(body.getOrDefault("action", ""));
+            DayQuickActionService.Preview preview = dayQuickActions.preview(id, dayNumber, userId, action);
+            session.setAttribute("dayQuickActionPreview", preview);
+            return ResponseEntity.ok(preview);
+        } catch (AiServiceException e) {
+            return ResponseEntity.status(503).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(403).body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PostMapping("/{id}/itinerary/quick-actions/apply")
+    public ResponseEntity<?> applyDayQuickAction(@PathVariable Long id, @RequestBody Map<String, Object> body,
+            HttpSession session) {
+        try {
+            Long userId = getUserId(session);
+            String previewId = String.valueOf(body.getOrDefault("previewId", ""));
+            if (!(body.get("selectedStopIds") instanceof List<?> raw))
+                throw new IllegalArgumentException("Select the activities to update");
+            List<Long> selected = new ArrayList<>();
+            for (Object item : raw) {
+                if (!(item instanceof Number n) || !Double.isFinite(n.doubleValue())
+                        || n.doubleValue() != n.longValue())
+                    throw new IllegalArgumentException("Invalid activity selection");
+                selected.add(n.longValue());
+            }
+            DayQuickActionService.Preview preview;
+            synchronized (session) {
+                Object stored = session.getAttribute("dayQuickActionPreview");
+                if (!(stored instanceof DayQuickActionService.Preview storedPreview))
+                    throw new IllegalArgumentException("Preview expired. Generate a new suggestion.");
+                preview = storedPreview;
+                // Consume once; simultaneous apply requests cannot reuse the preview.
+                session.removeAttribute("dayQuickActionPreview");
+            }
+            return ResponseEntity.ok(dayQuickActions.apply(preview, id, userId, previewId, selected));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(409).body(Map.of("error", e.getMessage()));
         }
     }
 

@@ -1811,6 +1811,9 @@ function detectConflicts(stops) {
     return conflicts;
 }
 
+// Quick-action previews live in memory only. Nothing changes until the user applies them.
+let itineraryQuickPreview = null;
+
 function renderItinerary(c) {
     const allStops = tripDetail.itinerary || [];
     const dayCount = getTripDayCount();
@@ -1985,6 +1988,41 @@ function renderItinerary(c) {
             <button id="fillDayBtn" class="btn primary" style="font-size:13px;padding:10px 20px;white-space:nowrap">Fill day</button>
           </div>
         </div>` : ''}
+
+        ${currentDay > 0 && !isViewer() ? `
+        <section style="margin-top:16px;padding:16px;border:1px solid var(--border);border-radius:14px">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+            <b style="font-size:14px">Refine this day</b>
+            <span class="muted" style="font-size:12px">Confirmed and voted activities stay unchanged.</span>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn day-quick-action" data-action="cheaper" style="font-size:12px">Make cheaper</button>
+            <button class="btn day-quick-action" data-action="walking" style="font-size:12px">Less walking</button>
+            <button class="btn day-quick-action" data-action="surprise" style="font-size:12px">Surprise us</button>
+          </div>
+          ${itineraryQuickPreview && itineraryQuickPreview.tripId === tripDetail.trip.id
+                && itineraryQuickPreview.dayNumber === currentDay ? `
+            <div id="quickActionPreview" style="margin-top:14px;border-top:1px solid var(--border);padding-top:14px">
+              <b style="font-size:13px">Review suggested changes</b>
+              <div style="display:flex;flex-direction:column;gap:10px;margin-top:10px">
+                ${itineraryQuickPreview.changes.map(change => `
+                  <label style="display:flex;gap:10px;align-items:flex-start;padding:12px;border:1px solid var(--border);border-radius:10px;cursor:pointer">
+                    <input type="checkbox" class="quick-change-choice" value="${Number(change.after.stopId)}" checked style="width:auto;margin:4px 0 0">
+                    <span style="flex:1;min-width:0">
+                      <span class="muted" style="display:block;font-size:12px">Before: ${escapeHtml(change.before.name || '')} · ${escapeHtml(change.before.time || 'TBD')}</span>
+                      <b style="display:block;font-size:13px;margin-top:5px">${escapeHtml(change.after.name)}</b>
+                      <span style="display:block;font-size:12px">${escapeHtml(change.after.time)} · ${escapeHtml(change.after.category)} · ${Number(change.after.estimatedCostPerPerson).toFixed(2)} per person (estimate)</span>
+                      <span class="muted" style="display:block;font-size:12px;margin-top:3px">${escapeHtml(change.after.note)}</span>
+                    </span>
+                  </label>
+                `).join('')}
+              </div>
+              <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+                <button class="btn primary" id="applyQuickAction" style="font-size:12px">Apply selected changes</button>
+                <button class="btn" id="discardQuickAction" style="font-size:12px">Discard preview</button>
+              </div>
+            </div>` : ''}
+        </section>` : ''}
 
         <div style="margin-top:20px;text-align:center">
           <button class="btn export-cal-full" style="font-size:12px;padding:8px 14px">Export full trip calendar</button>
@@ -2240,6 +2278,45 @@ function renderItinerary(c) {
             btn.classList.remove('loading'); btn.disabled = false; btn.textContent = 'Fill day';
         };
     }
+
+    // Preview AI refinements; only the follow-up Apply request changes persistent data.
+    document.querySelectorAll('.day-quick-action').forEach(button => button.onclick = async () => {
+        const action = button.dataset.action;
+        button.disabled = true;
+        const originalLabel = button.textContent;
+        button.textContent = 'Suggesting...';
+        try {
+            itineraryQuickPreview = await api('/api/trips/' + tripDetail.trip.id + '/itinerary/quick-actions/preview', {
+                method: 'POST', body: JSON.stringify({dayNumber: currentDay, action})
+            });
+            renderItinerary(c);
+        } catch (e) { say(e.message); button.disabled = false; button.textContent = originalLabel; }
+    });
+    if ($('discardQuickAction')) $('discardQuickAction').onclick = () => {
+        itineraryQuickPreview = null;
+        renderItinerary(c);
+    };
+    if ($('applyQuickAction')) $('applyQuickAction').onclick = async () => {
+        const selectedStopIds = Array.from(document.querySelectorAll('.quick-change-choice:checked'))
+            .map(input => Number(input.value));
+        if (!selectedStopIds.length) return say('Select at least one suggested change');
+        const button = $('applyQuickAction');
+        button.disabled = true; button.textContent = 'Applying...';
+        try {
+            await api('/api/trips/' + tripDetail.trip.id + '/itinerary/quick-actions/apply', {
+                method: 'POST', body: JSON.stringify({previewId: itineraryQuickPreview.previewId, selectedStopIds})
+            });
+            itineraryQuickPreview = null;
+            await refreshTrip();
+            renderItinerary(c);
+            say('Selected activities updated');
+        } catch (e) {
+            // A stale or consumed preview must not be submitted again.
+            itineraryQuickPreview = null;
+            renderItinerary(c);
+            say(e.message);
+        }
+    };
 
     // Calendar exports
     document.querySelectorAll('.export-cal-btn').forEach(b => b.onclick = (e) => {
