@@ -6,20 +6,26 @@ let selectedTripImage = null;
 let verifiedCurrentPassword = null;
 let chatPollInterval = null;
 let notifInterval = null;
+let friendInterval = null;
 let tripPollInterval = null;
 let lastAiResults = null;
 let aiAvailable = null;
 
-const TRIP_IMAGES = [
-    'https://images.unsplash.com/photo-1503220317375-aaad61436b1b?auto=format&fit=crop&w=1400&q=80',
-    'https://images.unsplash.com/photo-1476514525535-07fb3b4ae5f1?auto=format&fit=crop&w=1400&q=80',
-    'https://images.unsplash.com/photo-1530789253388-582c481c54b0?auto=format&fit=crop&w=1400&q=80',
-    'https://images.unsplash.com/photo-1488646953014-85cb44e25828?auto=format&fit=crop&w=1400&q=80',
-    'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1400&q=80',
-    'https://images.unsplash.com/photo-1469854523086-cc02fe5d8800?auto=format&fit=crop&w=1400&q=80',
-    'https://images.unsplash.com/photo-1433086966358-54859d0ed716?auto=format&fit=crop&w=1400&q=80',
-    'https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=1400&q=80'
-];
+let createDestinationPicker, editDestinationPicker;
+async function prepareDestinations() {
+    await Destinations.init();
+    createDestinationPicker = Destinations.setupCreate();
+    editDestinationPicker = Destinations.setupEdit({onSelect(city) {
+        renderImagePicker('editImagePicker', city?.photo?.url || '/images/custom-destination.svg');
+    }});
+}
+function updateHeroCover() {
+    const t = tripDetail.trip;
+    $('heroSection').style.backgroundImage = 'url(' + JSON.stringify(t.imageUrl || '/images/custom-destination.svg') + ')';
+    const credit = $('heroCredit');
+    credit.classList.toggle('hidden', !t.coverSourceUrl);
+    if (t.coverSourceUrl) { credit.href=t.coverSourceUrl; credit.textContent='Photo · ' + (t.coverCredit || 'View source'); credit.title=[t.coverCredit,t.coverLicense].filter(Boolean).join(' · '); }
+}
 
 function say(m) {
     const t = $('toast');
@@ -29,27 +35,47 @@ function say(m) {
     toastTimer = setTimeout(() => t.classList.add('hidden'), 2500);
 }
 
-function currencySymbol(code) {
-    const symbols = { USD: '$', EUR: '€', GBP: '£', JPY: '¥', AUD: 'A$', CAD: 'C$', NZD: 'NZ$', CHF: 'CHF', CNY: '¥', KRW: '₩', INR: '₹', SGD: 'S$', HKD: 'HK$', THB: '฿' };
-    return symbols[code] || code + ' ';
+let csrfToken = null;
+let csrfPromise = null;
+async function getCsrfToken() {
+    if (csrfToken) return csrfToken;
+    if (!csrfPromise) {
+        csrfPromise = fetch('/api/auth/csrf', { credentials: 'same-origin', cache: 'no-store' })
+            .then(async response => {
+                if (!response.ok) throw new Error('Unable to initialise session security. Reload TripDump.');
+                const data = await response.json();
+                if (!data.token) throw new Error('Session security token unavailable.');
+                csrfToken = data.token;
+                return csrfToken;
+            })
+            .finally(() => { csrfPromise = null; });
+    }
+    return csrfPromise;
 }
 
 async function api(url, opts = {}) {
-    const res = await fetch(url, {
-        ...opts,
-        headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) }
-    });
-    if (url.includes('/calendar')) return res;
-    let data = {};
-    const text = await res.text();
-    try {
-        data = text ? JSON.parse(text) : {};
-    } catch (e) {
-        if (!res.ok) throw new Error(`Server error (${res.status}). Please try again.`);
-        throw new Error('Invalid response from server');
+    const method = (opts.method || 'GET').toUpperCase();
+    const unsafe = !['GET', 'HEAD', 'OPTIONS'].includes(method);
+    const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
+    if (unsafe) headers['X-CSRF-Token'] = await getCsrfToken();
+    const res = await fetch(url, { ...opts, credentials: 'same-origin', headers });
+    // Login rotates the token to prevent an unauthenticated session's token being reused.
+    const rotated = res.headers.get('X-CSRF-Token');
+    if (rotated) csrfToken = rotated;
+    if (res.ok && url === '/api/auth/logout') csrfToken = null;
+    if (url.includes('/calendar') && res.ok) return res;
+    const data = await res.json().catch(() => ({}));
+    // A revoked/expired server session requires a fresh anti-CSRF token.
+    if (res.status === 401 || (res.status === 403 && String(data.error || '').includes('Security token'))) {
+        csrfToken = null;
     }
     if (!res.ok) throw new Error(data.error || 'Request failed');
     return data;
+}
+
+async function uploadWithCsrf(url, formData) {
+    return fetch(url, { method: 'POST', body: formData, credentials: 'same-origin',
+        headers: { 'X-CSRF-Token': await getCsrfToken() } });
 }
 
 function initials(name) {
@@ -173,7 +199,7 @@ function addLegRow(containerId, city, startDay, endDay) {
     const row = document.createElement('div');
     row.className = 'leg-row';
     row.innerHTML = `
-        <input class="leg-city" placeholder="City" value="${city || ''}" style="flex:1;font-size:13px;margin:0">
+        <input class="leg-city" placeholder="City" value="${escapeHtml(city || '')}" style="flex:1;font-size:13px;margin:0">
         <input class="leg-start" type="number" min="1" placeholder="From day" value="${startDay || ''}" style="width:80px;font-size:13px;margin:0;text-align:center">
         <span style="color:var(--text-muted);font-size:12px;padding:0 2px">to</span>
         <input class="leg-end" type="number" min="1" placeholder="To day" value="${endDay || ''}" style="width:80px;font-size:13px;margin:0;text-align:center">
@@ -276,7 +302,9 @@ function showVerifyScreen(email) {
     pendingVerificationEmail = email;
     $('verifyEmailDisplay').textContent = email;
     $('verifyCard').classList.remove('hidden');
-    document.querySelector('#auth .card:first-of-type').classList.add('hidden');
+    $('passwordAuthCard').classList.add('hidden');
+    $('otpAuthCard').classList.add('hidden');
+    $('resetPasswordCard').classList.add('hidden');
     $('verifyError').classList.add('hidden');
     $('verifyCode').value = '';
     $('verifyCode').focus();
@@ -284,7 +312,6 @@ function showVerifyScreen(email) {
 
 function hideVerifyScreen() {
     $('verifyCard').classList.add('hidden');
-    document.querySelector('#auth .card:first-of-type').classList.remove('hidden');
     pendingVerificationEmail = null;
 }
 
@@ -294,10 +321,10 @@ if ($('authToggle')) {
         $('signupName').classList.toggle('hidden', !signupMode);
         $('authPasswordConfirm').classList.toggle('hidden', !signupMode);
         $('passwordHint').classList.toggle('hidden', !signupMode);
-        $('authMode').textContent = signupMode ? 'START PLANNING' : 'WELCOME BACK';
-        $('authTitle').textContent = signupMode ? 'Create your account' : 'Ready to plan?';
+        $('authTitle').textContent = signupMode ? 'Create account' : 'Sign in';
         $('login').textContent = signupMode ? 'Create account' : 'Log in';
-        $('authToggle').textContent = signupMode ? 'Already have an account? Log in' : 'New here? Create an account';
+        $('authToggle').textContent = signupMode ? 'Already have an account? Sign in' : 'New here? Create an account';
+        $('forgotPasswordBtn').classList.toggle('hidden', signupMode);
         $('authError').classList.add('hidden');
     };
 }
@@ -329,7 +356,7 @@ if ($('login')) {
                 const result = await api('/api/auth/signup', { method: 'POST', body: JSON.stringify({ name, email, password }) });
                 if (result.needsVerification) {
                     showVerifyScreen(result.email);
-                    say('Check the server console for the verification link');
+                    say('Check your email for the verification code');
                     btn.classList.remove('loading'); btn.disabled = false;
                     return;
                 }
@@ -362,7 +389,7 @@ if ($('verifyBtn')) {
             return;
         }
         try {
-            currentUser = await api('/api/auth/verify', { method: 'POST', body: JSON.stringify({ token: code }) });
+            currentUser = await api('/api/auth/verify', { method: 'POST', body: JSON.stringify({ email: pendingVerificationEmail, token: code }) });
             say('Email verified!');
             enterApp();
         } catch (e) {
@@ -377,7 +404,7 @@ if ($('resendBtn')) {
         if (!pendingVerificationEmail) return;
         try {
             await api('/api/auth/resend-verification', { method: 'POST', body: JSON.stringify({ email: pendingVerificationEmail }) });
-            say('New verification link sent — check the server console');
+            say('New verification code sent — check your inbox');
         } catch (e) { say(e.message); }
     };
 }
@@ -385,14 +412,15 @@ if ($('resendBtn')) {
 if ($('backToLogin')) {
     $('backToLogin').onclick = () => {
         hideVerifyScreen();
+        $('passwordAuthCard').classList.remove('hidden');
         signupMode = false;
         $('signupName').classList.add('hidden');
         $('authPasswordConfirm').classList.add('hidden');
         $('passwordHint').classList.add('hidden');
-        $('authMode').textContent = 'WELCOME BACK';
-        $('authTitle').textContent = 'Ready to plan?';
+        $('authTitle').textContent = 'Sign in';
         $('login').textContent = 'Log in';
         $('authToggle').textContent = 'New here? Create an account';
+        $('forgotPasswordBtn').classList.remove('hidden');
     };
 }
 
@@ -407,7 +435,8 @@ async function enterApp() {
     pollFriendBadge();
     if (notifInterval) clearInterval(notifInterval);
     notifInterval = setInterval(pollNotifications, 10000);
-    setInterval(pollFriendBadge, 30000);
+    if (friendInterval) clearInterval(friendInterval);
+    friendInterval = setInterval(pollFriendBadge, 30000);
 }
 
 // --- Notification System ---
@@ -590,9 +619,13 @@ if ($('logout')) {
         stopTripPolling();
         if (notifInterval) { clearInterval(notifInterval); notifInterval = null; }
         await api('/api/auth/logout', { method: 'POST' });
+        if (friendInterval) clearInterval(friendInterval);
+        document.querySelectorAll('.modal-bg').forEach(m => m.classList.add('hidden'));
+        document.querySelectorAll('dialog[open]').forEach(d => d.close());
+        hideVerifyScreen();
+        resetOtpEntry();
         currentUser = null; tripDetail = null;
         $('app').classList.add('hidden'); $('auth').classList.remove('hidden'); $('menu').classList.add('hidden');
-        hideVerifyScreen();
         say('Logged out');
     };
 }
@@ -685,9 +718,10 @@ async function loadAiProviderStatus() {
             b.classList.toggle('active', b.dataset.provider === status.provider);
         });
         if ($('aiProviderDesc')) {
-            const name = status.provider === 'groq' ? 'Groq' : 'Gemini';
+            const name = status.provider === 'openai' ? (status.model || 'GPT-6 Sol') : status.provider === 'groq' ? 'Groq' : 'Gemini';
             $('aiProviderDesc').textContent = 'Currently using ' + name + '.';
         }
+        if ($('aiOpenai')) $('aiOpenai').disabled = !status.openaiAvailable;
         if ($('aiGemini')) $('aiGemini').disabled = !status.geminiAvailable;
         if ($('aiGroq')) $('aiGroq').disabled = !status.groqAvailable;
         if ($('aiGemini') && !status.geminiAvailable) $('aiGemini').style.opacity = '0.4';
@@ -716,7 +750,7 @@ if ($('avatarUpload')) {
         const formData = new FormData();
         formData.append('file', file);
         try {
-            const res = await fetch('/api/upload', { method: 'POST', body: formData });
+            const res = await uploadWithCsrf('/api/upload', formData);
             const data = await res.json();
             if (!res.ok) throw new Error(data.error || 'Upload failed');
             currentUser = await api('/api/auth/account', { method: 'PUT', body: JSON.stringify({ profilePicture: data.url }) });
@@ -798,7 +832,7 @@ document.querySelectorAll('#aiToggle .ai-toggle-btn').forEach(btn => {
         try {
             const res = await api('/api/trips/ai/provider', { method: 'PUT', body: JSON.stringify({ provider: btn.dataset.provider }) });
             document.querySelectorAll('#aiToggle .ai-toggle-btn').forEach(b => b.classList.toggle('active', b.dataset.provider === res.provider));
-            const name = res.provider === 'groq' ? 'Groq' : 'Gemini';
+            const name = res.provider === 'openai' ? (res.model || 'GPT-6 Sol') : res.provider === 'groq' ? 'Groq' : 'Gemini';
             if ($('aiProviderDesc')) $('aiProviderDesc').textContent = 'Currently using ' + name + '.';
             say('Switched to ' + name);
         } catch (e) { say(e.message); }
@@ -899,6 +933,7 @@ if ($('deleteAccount')) {
                     await api('/api/auth/account', { method: 'DELETE' });
                     currentUser = null; tripDetail = null;
                     $('accountModal').classList.add('hidden');
+                    resetOtpEntry();
                     $('app').classList.add('hidden'); $('auth').classList.remove('hidden');
                     say('Account deleted');
                 } catch (e) { say(e.message); }
@@ -930,7 +965,18 @@ function statusClass(status) {
 }
 
 async function renderDashboard() {
-    const trips = await api('/api/trips');
+    hideCalendarOverview();
+    setWorkspaceNav('navTrips', 'My trips');
+    dashboardTrips = await api('/api/trips');
+    updateDashboardStats();
+    renderTripCards();
+}
+
+let dashboardTrips = [];
+function renderTripCards() {
+    const query = ($('tripSearch')?.value || '').trim().toLowerCase();
+    const trips = dashboardTrips.filter(t => [t.city, t.title, t.country, t.status].join(' ').toLowerCase().includes(query));
+    if ($('tripCount')) $('tripCount').textContent = trips.length + (trips.length === 1 ? ' trip' : ' trips');
     const grid = $('tripGrid');
     grid.innerHTML = '';
     trips.forEach(t => {
@@ -938,19 +984,22 @@ async function renderDashboard() {
         el.className = 'trip';
         el.innerHTML = `
       <div class="photo">
-        <img src="${t.imageUrl || ''}" alt="${t.city}" onerror="this.style.display='none'">
-        <h3>${t.city}</h3>
+        <img src="${escapeHtml(t.imageUrl || '')}" alt="${escapeHtml(t.city)}" onerror="this.style.display='none'">
+        <h3>${escapeHtml(t.city)}</h3>
       </div>
       <div class="body">
         <div class="row">
-          <b>${t.title}</b>
-          <span class="status-badge ${statusClass(t.status)}">${t.status}</span>
+          <b>${escapeHtml(t.title)}</b>
+          <span class="status-badge ${statusClass(t.status)}">${escapeHtml(t.status)}</span>
         </div>
-        <p class="muted">${t.dates} · ${t.budget}</p>
+        <p class="muted">${escapeHtml(t.dates || 'Dates to be decided')} · ${escapeHtml(t.budget || 'Budget to be decided')}</p>
       </div>`;
-        el.onclick = () => openTrip(t.id);
+        el.tabIndex = 0; el.setAttribute('role', 'button'); el.setAttribute('aria-label', 'Open ' + t.title);
+        el.onclick = () => openTrip(t.id).catch(e => say(e.message));
+        el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); el.click(); } };
         grid.appendChild(el);
     });
+    if (query && !trips.length) grid.innerHTML = '<div class="panel"><h3>No matching trips</h3><p class="muted">Try another destination or clear your search.</p></div>';
     const add = document.createElement('button');
     add.className = 'new';
     add.innerHTML = '<div><b style="font-size:40px">+</b><br><strong>Start somewhere new</strong><p class="muted">Destination, dates, people.</p></div>';
@@ -964,22 +1013,20 @@ function stopTripPolling() {
 }
 
 async function openTrip(id) {
+    hideCalendarOverview();
+    setWorkspaceNav('navTrips', 'Trip workspace');
     tripDetail = await api('/api/trips/' + id);
     try { const st = await api('/api/trips/ai/status'); aiAvailable = st.available; } catch(e) { aiAvailable = false; }
     $('dashboard').classList.add('hidden'); $('friendsView').classList.add('hidden'); $('tripView').classList.remove('hidden');
+    if ($('workspaceBreadcrumb')) $('workspaceBreadcrumb').textContent = 'Your trips / ' + tripDetail.trip.city;
     $('heroTitle').textContent = tripDetail.trip.title;
-    $('heroMeta').textContent = `${tripDetail.trip.dates} · ${tripDetail.memberCount} travellers · ${tripDetail.trip.budget}`;
+    $('heroMeta').textContent = `${tripDetail.trip.dates} · ${tripDetail.trip.groupSize || tripDetail.memberCount} travellers · ${tripDetail.memberCount} joined · ${tripDetail.trip.budget}`;
     $('editTripBtn').classList.toggle('hidden', !isOwner());
 
-    const hero = $('heroSection');
-    if (tripDetail.trip.imageUrl) {
-        hero.style.backgroundImage = `url(${tripDetail.trip.imageUrl})`;
-    } else {
-        hero.style.backgroundImage = 'none';
-    }
+    updateHeroCover();
 
     currentDay = 1; selectedStopIndex = 0;
-    showTab('inspire');
+    showTab('discover');
 
     stopTripPolling();
     tripPollInterval = setInterval(async () => {
@@ -989,7 +1036,7 @@ async function openTrip(id) {
             await refreshTrip();
             if (JSON.stringify(tripDetail) !== prev) {
                 $('heroTitle').textContent = tripDetail.trip.title;
-                $('heroMeta').textContent = `${tripDetail.trip.dates} · ${tripDetail.memberCount} travellers · ${tripDetail.trip.budget}`;
+                $('heroMeta').textContent = `${tripDetail.trip.dates} · ${tripDetail.trip.groupSize || tripDetail.memberCount} travellers · ${tripDetail.memberCount} joined · ${tripDetail.trip.budget}`;
                 showTab(currentTab);
             }
         } catch(e) {}
@@ -1016,8 +1063,10 @@ function showTab(tab) {
     if (tab !== 'chat') stopChatPolling();
     document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
     const c = $('content');
-    if (tab === 'inspire') renderInspire(c);
+    if (tab === 'discover') TripExperience.render(c, tripDetail, { api, notify:say, isViewer:isViewer(), onChanged:async()=>{await refreshTrip(); return tripDetail;}, onNavigate:showTab });
+    else if (tab === 'inspire') renderInspire(c);
     else if (tab === 'itinerary') renderItinerary(c);
+    else if (tab === 'calendar') TripCalendar.render(c, tripDetail, { readOnly: isViewer(), api, refresh: async () => { await refreshTrip(); return tripDetail; }, notify: say, editTripDates: isOwner() ? () => $('editTripBtn').click() : null });
     else if (tab === 'map') renderMap(c);
     else if (tab === 'chat') renderChat(c);
     else if (tab === 'friends') renderFriends(c);
@@ -1242,7 +1291,7 @@ function renderInspire(c) {
         <div id="aiResultsArea" style="margin:20px 0">
           <div id="aiResults" style="display:flex;flex-direction:column;gap:10px"></div>
         </div>
-        <button id="generateAi" class="btn primary wide" ${insps.filter(i => i.processingStatus === 'PENDING').length === 0 ? 'disabled' : ''}>Generate Itinerary${insps.filter(i => i.processingStatus === 'PENDING').length > 0 ? ' (' + insps.filter(i => i.processingStatus === 'PENDING').length + ' new)' : ''}</button>
+        <button id="generateAi" class="btn primary wide" ${insps.filter(i => ['PENDING','FAILED'].includes(i.processingStatus)).length === 0 ? 'disabled' : ''}>Generate Itinerary${insps.filter(i => ['PENDING','FAILED'].includes(i.processingStatus)).length > 0 ? ' (' + insps.filter(i => ['PENDING','FAILED'].includes(i.processingStatus)).length + ' new)' : ''}</button>
         <button id="viewItinerary" class="btn wide hidden" style="margin-top:8px">View in Itinerary</button>
         <p class="muted" style="font-size:11px;text-align:center;margin-top:8px">Add 2-3 ideas, then generate. Use "Fill day" on each day for AI extras.</p>
         ` : `
@@ -1260,10 +1309,10 @@ function renderInspire(c) {
         showAiResults(lastAiResults);
     } else if (lastAiResults !== null && lastAiResults !== undefined && lastAiResults.length === 0) {
         const area = document.getElementById('aiResults');
-        if (area) area.innerHTML = '<p class="muted" style="text-align:center;padding:10px 0">Gemini couldn\'t extract specific events — try adding more detail to your inspirations.</p>';
+        if (area) area.innerHTML = '<p class="muted" style="text-align:center;padding:10px 0">AI couldn\'t extract specific events — try adding more detail to your inspirations.</p>';
     } else {
         const area = document.getElementById('aiResults');
-        const pendingCount = insps.filter(i => i.processingStatus === 'PENDING').length;
+        const pendingCount = insps.filter(i => ['PENDING','FAILED'].includes(i.processingStatus)).length;
         if (area) {
             if (pendingCount > 0) {
                 area.innerHTML = `<p class="muted" style="text-align:center;padding:20px 0">${pendingCount} new idea${pendingCount !== 1 ? 's' : ''} ready — click Generate Itinerary when you're done adding</p>`;
@@ -1307,8 +1356,8 @@ function renderInspire(c) {
             <input id="imageFile" type="file" accept="image/*" style="margin-top:12px">
           </div>
           <div style="margin-top:12px;padding:10px 14px;background:var(--surface);border:1px solid var(--border);border-radius:10px">
-            <label style="font-size:12px;font-weight:600;color:var(--text)">Describe what's in this image <span style="color:var(--danger)">*</span></label>
-            <p class="muted" style="font-size:11px;margin:2px 0 6px">The AI can't see images — it needs your description to understand what you're sharing.</p>
+            <label style="font-size:12px;font-weight:600;color:var(--text)">Add context (optional)</label>
+            <p class="muted" style="font-size:11px;margin:2px 0 6px">GPT-6 Sol can read your image. Add any preferences or details you want it to consider.</p>
             <input id="imageCaption" placeholder="e.g. Sydney Harbour Bridge at sunset" style="width:100%">
           </div>
           <button id="addImage" class="btn primary wide" style="margin-top:12px" disabled>Add image to trip</button>`;
@@ -1317,8 +1366,9 @@ function renderInspire(c) {
             const file = e.target.files[0]; if (!file) return;
             const formData = new FormData();
             formData.append('file', file);
+            formData.append('tripId', String(tripDetail.trip.id));
             try {
-                const res = await fetch('/api/upload', { method: 'POST', body: formData });
+                const res = await uploadWithCsrf('/api/upload', formData);
                 const data = await res.json();
                 if (!res.ok) throw new Error(data.error || 'Upload failed');
                 uploadedUrl = data.url;
@@ -1329,7 +1379,6 @@ function renderInspire(c) {
         $('addImage').onclick = async () => {
             if (!uploadedUrl) return;
             const desc = ($('imageCaption').value || '').trim();
-            if (!desc) return say('Please describe the image so the AI can understand it');
             await handleSmartAdd(tripDetail.trip.id, 'IMAGE', uploadedUrl, desc, $('addImage'), c);
         };
     }
@@ -1444,8 +1493,9 @@ function renderInspire(c) {
                     const blob = new Blob(chunks, { type: 'audio/webm' });
                     const formData = new FormData();
                     formData.append('file', blob, 'voice-note.webm');
+                    formData.append('tripId', String(tripDetail.trip.id));
                     try {
-                        const res = await fetch('/api/upload', { method: 'POST', body: formData });
+                        const res = await uploadWithCsrf('/api/upload', formData);
                         const data = await res.json();
                         if (!res.ok) throw new Error(data.error || 'Upload failed');
                         uploadedUrl = data.url;
@@ -1663,7 +1713,8 @@ function renderInspire(c) {
                             name: s.name, category: s.category, time: s.time,
                             duration: s.duration, note: s.note, dayNumber: s.dayNumber,
                             estimatedCostPerPerson: s.estimatedCostPerPerson,
-                            latitude: s.latitude, longitude: s.longitude
+                            latitude: s.latitude, longitude: s.longitude,
+                            sourceInspirationId: s.sourceInspirationId
                         })))
                     });
                 }
@@ -1781,16 +1832,21 @@ function getTripDayCount() {
 }
 
 function detectConflicts(stops) {
+    // Manual display order is independent of time; compare chronologically for overlap warnings.
+    const chronological = [...stops].filter(s => s.time).sort((a, b) => a.time.localeCompare(b.time));
     const conflicts = [];
-    for (let i = 1; i < stops.length; i++) {
-        const prev = stops[i-1];
-        const curr = stops[i];
+    for (let i = 1; i < chronological.length; i++) {
+        const prev = chronological[i-1];
+        const curr = chronological[i];
         if (prev.endTime && curr.time && curr.time < prev.endTime) {
             conflicts.push({ a: prev, b: curr });
         }
     }
     return conflicts;
 }
+
+// Quick-action previews live in memory only. Nothing changes until the user applies them.
+let itineraryQuickPreview = null;
 
 function renderItinerary(c) {
     const allStops = tripDetail.itinerary || [];
@@ -1810,8 +1866,9 @@ function renderItinerary(c) {
         return totalStartMins < currentDayEndMins && totalEndMins > currentDayStartMins;
     });
 
-    // Sort stops by time
-    stops.sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+    // Persisted manual ordering takes priority; time is still shown and conflicts are flagged.
+    stops.sort((a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0)
+        || a.dayNumber - b.dayNumber || a.id - b.id);
 
     const sel = stops[selectedStopIndex] || stops[0];
 
@@ -1849,7 +1906,7 @@ function renderItinerary(c) {
     }
     function costBadge(cost) {
         if (cost === 0) return '<span class="cost-badge free">Free</span>';
-        if (cost != null) return `<span class="cost-badge">${currencySymbol(tripDetail?.trip?.currency || 'USD')}${Number(cost).toFixed(0)}/pp</span>`;
+        if (cost != null) return `<span class="cost-badge">$${Number(cost).toFixed(0)}/pp</span>`;
         return '<span class="cost-badge tba">TBA</span>';
     }
     function timePicker(pfx, val) {
@@ -1940,7 +1997,8 @@ function renderItinerary(c) {
                     ${costBadge(x.estimatedCostPerPerson)}
                   </div>
                   <b style="font-size:15px;display:block;margin-bottom:2px">${x.name}</b>
-                  ${x.aiReason || x.note ? `<div class="muted" style="font-size:12px">${x.aiReason || x.note}</div>` : ''}
+                  ${x.aiReason || x.note ? `<div class="muted" style="font-size:12px">${escapeHtml(x.aiReason || x.note)}</div>` : ''}
+                  ${x.sourceInspirationId ? `<div class="muted" style="font-size:11px;margin-top:4px">From inspiration #${Number(x.sourceInspirationId)}</div>` : ''}
                 </div>
                 <button class="vote-chip ${x.votedByCurrentUser ? 'voted' : ''}" data-id="${x.id}">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="${x.votedByCurrentUser ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3H14z"/><path d="M7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg>
@@ -1964,6 +2022,41 @@ function renderItinerary(c) {
             <button id="fillDayBtn" class="btn primary" style="font-size:13px;padding:10px 20px;white-space:nowrap">Fill day</button>
           </div>
         </div>` : ''}
+
+        ${currentDay > 0 && !isViewer() ? `
+        <section style="margin-top:16px;padding:16px;border:1px solid var(--border);border-radius:14px">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+            <b style="font-size:14px">Refine this day</b>
+            <span class="muted" style="font-size:12px">Confirmed and voted activities stay unchanged.</span>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn day-quick-action" data-action="cheaper" style="font-size:12px">Make cheaper</button>
+            <button class="btn day-quick-action" data-action="walking" style="font-size:12px">Less walking</button>
+            <button class="btn day-quick-action" data-action="surprise" style="font-size:12px">Surprise us</button>
+          </div>
+          ${itineraryQuickPreview && itineraryQuickPreview.tripId === tripDetail.trip.id
+                && itineraryQuickPreview.dayNumber === currentDay ? `
+            <div id="quickActionPreview" style="margin-top:14px;border-top:1px solid var(--border);padding-top:14px">
+              <b style="font-size:13px">Review suggested changes</b>
+              <div style="display:flex;flex-direction:column;gap:10px;margin-top:10px">
+                ${itineraryQuickPreview.changes.map(change => `
+                  <label style="display:flex;gap:10px;align-items:flex-start;padding:12px;border:1px solid var(--border);border-radius:10px;cursor:pointer">
+                    <input type="checkbox" class="quick-change-choice" value="${Number(change.after.stopId)}" checked style="width:auto;margin:4px 0 0">
+                    <span style="flex:1;min-width:0">
+                      <span class="muted" style="display:block;font-size:12px">Before: ${escapeHtml(change.before.name || '')} · ${escapeHtml(change.before.time || 'TBD')}</span>
+                      <b style="display:block;font-size:13px;margin-top:5px">${escapeHtml(change.after.name)}</b>
+                      <span style="display:block;font-size:12px">${escapeHtml(change.after.time)} · ${escapeHtml(change.after.category)} · ${Number(change.after.estimatedCostPerPerson).toFixed(2)} per person (estimate)</span>
+                      <span class="muted" style="display:block;font-size:12px;margin-top:3px">${escapeHtml(change.after.note)}</span>
+                    </span>
+                  </label>
+                `).join('')}
+              </div>
+              <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+                <button class="btn primary" id="applyQuickAction" style="font-size:12px">Apply selected changes</button>
+                <button class="btn" id="discardQuickAction" style="font-size:12px">Discard preview</button>
+              </div>
+            </div>` : ''}
+        </section>` : ''}
 
         <div style="margin-top:20px;text-align:center">
           <button class="btn export-cal-full" style="font-size:12px;padding:8px 14px">Export full trip calendar</button>
@@ -2022,6 +2115,11 @@ function renderItinerary(c) {
               ${isOwner() ? (sel.status !== 'CONFIRMED' ? `<button id="confirmItem" class="btn btn-confirm" style="padding:10px 16px;font-size:13px">Confirm</button>` : `<button id="unconfirmItem" class="btn btn-unconfirm" style="padding:10px 16px;font-size:13px">Unconfirm</button>`) : ''}
               <button id="deleteItem" class="btn" style="color:var(--danger);padding:10px 16px;font-size:13px">Delete</button>
             </div>
+            ${sel.dayNumber === currentDay ? `
+            <div style="display:flex;gap:8px;margin-top:8px">
+              <button id="moveStopUp" class="btn" ${stops.filter(s => s.dayNumber === currentDay).findIndex(s => s.id === sel.id) <= 0 ? 'disabled' : ''} style="font-size:12px;flex:1">↑ Move up</button>
+              <button id="moveStopDown" class="btn" ${stops.filter(s => s.dayNumber === currentDay).findIndex(s => s.id === sel.id) >= stops.filter(s => s.dayNumber === currentDay).length - 1 ? 'disabled' : ''} style="font-size:12px;flex:1">↓ Move down</button>
+            </div>` : ''}
             ` : ''}
           </div>
         </div>` : ''}
@@ -2110,6 +2208,24 @@ function renderItinerary(c) {
             await refreshTrip(); renderItinerary(c);
         } catch (e) { say(e.message); }
     });
+    // Manual move up/down, persisted on the server. Only reorders stops starting on this day.
+    for (const [buttonId, direction] of [['moveStopUp', 'up'], ['moveStopDown', 'down']]) {
+        const button = $(buttonId);
+        if (!button || !sel) continue;
+        button.onclick = async () => {
+            try {
+                button.disabled = true;
+                await api('/api/trips/' + tripDetail.trip.id + '/itinerary/' + sel.id + '/move', {
+                    method: 'POST', body: JSON.stringify({direction})
+                });
+                await refreshTrip();
+                selectedStopIndex = Math.max(0, stops.findIndex(stop => stop.id === sel.id)
+                    + (direction === 'up' ? -1 : 1));
+                renderItinerary(c);
+                say('Order updated');
+            } catch (e) { button.disabled = false; say(e.message); }
+        };
+    }
     // Save edit
     if (sel && $('saveEdit')) {
         $('saveEdit').onclick = async () => {
@@ -2196,6 +2312,45 @@ function renderItinerary(c) {
             btn.classList.remove('loading'); btn.disabled = false; btn.textContent = 'Fill day';
         };
     }
+
+    // Preview AI refinements; only the follow-up Apply request changes persistent data.
+    document.querySelectorAll('.day-quick-action').forEach(button => button.onclick = async () => {
+        const action = button.dataset.action;
+        button.disabled = true;
+        const originalLabel = button.textContent;
+        button.textContent = 'Suggesting...';
+        try {
+            itineraryQuickPreview = await api('/api/trips/' + tripDetail.trip.id + '/itinerary/quick-actions/preview', {
+                method: 'POST', body: JSON.stringify({dayNumber: currentDay, action})
+            });
+            renderItinerary(c);
+        } catch (e) { say(e.message); button.disabled = false; button.textContent = originalLabel; }
+    });
+    if ($('discardQuickAction')) $('discardQuickAction').onclick = () => {
+        itineraryQuickPreview = null;
+        renderItinerary(c);
+    };
+    if ($('applyQuickAction')) $('applyQuickAction').onclick = async () => {
+        const selectedStopIds = Array.from(document.querySelectorAll('.quick-change-choice:checked'))
+            .map(input => Number(input.value));
+        if (!selectedStopIds.length) return say('Select at least one suggested change');
+        const button = $('applyQuickAction');
+        button.disabled = true; button.textContent = 'Applying...';
+        try {
+            await api('/api/trips/' + tripDetail.trip.id + '/itinerary/quick-actions/apply', {
+                method: 'POST', body: JSON.stringify({previewId: itineraryQuickPreview.previewId, selectedStopIds})
+            });
+            itineraryQuickPreview = null;
+            await refreshTrip();
+            renderItinerary(c);
+            say('Selected activities updated');
+        } catch (e) {
+            // A stale or consumed preview must not be submitted again.
+            itineraryQuickPreview = null;
+            renderItinerary(c);
+            say(e.message);
+        }
+    };
 
     // Calendar exports
     document.querySelectorAll('.export-cal-btn').forEach(b => b.onclick = (e) => {
@@ -2524,7 +2679,7 @@ function renderMap(c) {
                     <div style="min-width:28px;height:28px;border-radius:50%;background:${color};color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700">${num}</div>
                     <div style="flex:1;min-width:0">
                         <div style="font-weight:600;font-size:13px">${s.name}${statusTag}${dayTag}</div>
-                        <div style="color:var(--text-muted);font-size:11px">${s.time || 'TBD'}${s.duration ? ' · ' + s.duration + 'min' : ''}${s.estimatedCostPerPerson != null ? ' · ' + currencySymbol(tripDetail?.trip?.currency || 'USD') + Number(s.estimatedCostPerPerson).toFixed(0) + '/pp' : ''}</div>
+                        <div style="color:var(--text-muted);font-size:11px">${s.time || 'TBD'}${s.duration ? ' · ' + s.duration + 'min' : ''}${s.estimatedCostPerPerson != null ? ' · $' + Number(s.estimatedCostPerPerson).toFixed(0) + '/pp' : ''}</div>
                     </div>
                 </div>`;
         }
@@ -2791,7 +2946,7 @@ function renderFriends(c) {
                     <div class="role-pill-list hidden" data-uid="${m.userId}">
                       <button data-role="EDITOR" class="${m.role === 'EDITOR' ? 'active' : ''}">
                         <div style="font-weight:600">Editor</div>
-                        <div class="muted" style="font-size:11px;margin-top:2px">Can edit itinerary, add expenses, invite friends</div>
+                        <div class="muted" style="font-size:11px;margin-top:2px">Can edit itinerary and add expenses</div>
                       </button>
                       <button data-role="VIEWER" class="${m.role === 'VIEWER' ? 'active' : ''}">
                         <div style="font-weight:600">Viewer</div>
@@ -2815,29 +2970,32 @@ function renderFriends(c) {
             </div>`).join('')}
         ` : ''}
       </div>
-      ${!isViewer() ? `
+      ${owner ? `
       <div class="panel">
         <h3>Invite a friend</h3>
-        <p class="muted">Search your friends or enter an email.</p>
+        <p class="muted">Invite by email, including someone who hasn't joined TripDump yet.</p>
         <div class="friend-search-wrap" style="margin-top:20px">
-          <input id="inviteEmail" placeholder="Search friends or enter email..." autocomplete="off">
+          <input id="inviteEmail" type="email" placeholder="friend@example.com" autocomplete="email" required>
           <div id="inviteFriendResults" class="friend-search-results hidden"></div>
         </div>
-        <button id="invite" class="btn primary wide">Send invitation</button>
+        <label for="inviteRole" class="field-label">Invitation access</label>
+        <select id="inviteRole"><option value="EDITOR">Editor</option><option value="VIEWER">Viewer</option></select>
+        <button id="invite" class="btn primary wide">Create invitation</button>
       </div>
       ` : ''}
     </div>`;
 
     if ($('invite')) $('invite').onclick = async () => {
-        const email = $('inviteEmail').value.trim();
-        if (!email) return say('Enter an email first');
+        const emailInput = $('inviteEmail');
+        if (!emailInput.reportValidity() || !emailInput.value.trim()) return say('Enter a valid email address');
+        const email = emailInput.value.trim();
         try {
-            const result = await api('/api/trips/' + tripDetail.trip.id + '/invite', { method: 'POST', body: JSON.stringify({ email }) });
+            const result = await api('/api/trips/' + tripDetail.trip.id + '/invite', { method: 'POST', body: JSON.stringify({ email, role: $('inviteRole').value }) });
             await refreshTrip(); renderFriends(c);
             if (result.warning) {
                 say(result.warning);
             } else {
-                say('Invitation sent');
+                say('Invitation created. The recipient can accept after joining TripDump.');
             }
         } catch (e) { say(e.message); }
     };
@@ -2964,26 +3122,27 @@ async function renderBudget(c) {
     } catch (e) {
         expenseData = { total: 0, categoryTotals: {}, balances: [], expenses: [] };
     }
+    const ledgerCurrency=expenseData.currency || 'AUD';
+    const money=value=>new Intl.NumberFormat('en-AU',{style:'currency',currency:ledgerCurrency,currencyDisplay:'code'}).format(Number(value||0));
     const members = tripDetail.members || [];
     const total = Number(expenseData.total || 0);
     const catTotals = expenseData.categoryTotals || {};
     const balances = expenseData.balances || [];
     const expenses = expenseData.expenses || [];
     const owedCleared = tripDetail.trip.owedCleared;
-    const sym = currencySymbol(tripDetail.trip.currency || 'USD');
 
     c.innerHTML = `
     <div class="two">
       <div class="panel">
         <h3>Group expenses</h3>
-        <h2 style="font-size:48px;margin:10px 0">${sym}${total.toLocaleString()}</h2>
-        <p class="muted">Total shared expenses across ${members.length} members</p>
+        <h2 style="font-size:48px;margin:10px 0">${money(total)}</h2>
+        <p class="muted">${ledgerCurrency} ledger · Shared expenses across ${members.length} members. Payments are excluded from spending totals.</p>
 
         <div style="margin-top:24px">
           ${Object.entries(catTotals).map(([cat, amt]) => `
             <div class="asset" style="display:flex;justify-content:space-between;align-items:center">
               <span><b>${cat}</b></span>
-              <b>${sym}${Number(amt).toLocaleString()}</b>
+              <b>${money(amt)}</b>
             </div>`).join('') || '<p class="muted">No expenses yet.</p>'}
         </div>
 
@@ -2993,12 +3152,12 @@ async function renderBudget(c) {
           ${expenses.slice(0, 8).map(e => `
             <div class="asset" style="display:flex;justify-content:space-between;align-items:center;font-size:12px">
               <div>
-                <b>${e.category}</b>${e.description ? ' · ' + e.description : ''}
+                <b>${escapeHtml(e.category)}</b>${e.description ? ' · ' + escapeHtml(e.description) : ''}
                 <br><span class="muted">Paid by ${e.paidBy ? e.paidBy.name : 'unknown'}</span>
               </div>
               <div style="display:flex;align-items:center;gap:8px">
-                <b>${sym}${Number(e.amount).toLocaleString()}</b>
-                <button class="del-expense" data-id="${e.id}" style="border:0;background:transparent;color:var(--danger);cursor:pointer">&times;</button>
+                <b>${money(e.amount)}</b>
+                <button ${isViewer()?'hidden':''} class="del-expense" data-id="${e.id}" style="border:0;background:transparent;color:var(--danger);cursor:pointer">&times;</button>
               </div>
             </div>`).join('')}
         </div>` : ''}
@@ -3019,25 +3178,20 @@ async function renderBudget(c) {
               </select>
               <input id="expDesc" placeholder="Description (optional)" style="margin:0; flex:1">
             </div>
-            <div style="display:flex;gap:8px;margin:8px 0 4px;align-items:center">
-              <label class="muted" style="font-size:12px;font-weight:600">Split mode</label>
-              <button id="splitModeEqual" class="split-chip active" style="font-size:11px;padding:4px 10px">Equal</button>
-              <button id="splitModeCustom" class="split-chip" style="font-size:11px;padding:4px 10px">Custom</button>
+            <label class="muted" for="expSplitMode" style="font-size:12px;font-weight:600;display:block;margin:8px 0 4px">Split method</label>
+            <select id="expSplitMode" style="padding:10px;border:1.5px solid var(--border);border-radius:10px;width:100%;margin:0">
+              <option value="equal">Equal split</option>
+              <option value="custom">Custom amounts</option>
+            </select>
+            <label class="muted" id="splitAmongLabel" style="font-size:12px;font-weight:600;display:block;margin:8px 0 4px">Split among</label>
+            <div class="split-selector" id="splitSelector">
+              <button class="split-chip active" data-uid="all">Everyone</button>
+              ${members.map(m => `<button class="split-chip active" data-uid="${m.userId}">${m.name.split(' ')[0]}</button>`).join('')}
             </div>
-            <div id="equalSplitSection">
-              <label class="muted" style="font-size:12px;font-weight:600;display:block;margin:4px 0 4px">Split among</label>
-              <div class="split-selector" id="splitSelector">
-                <button class="split-chip active" data-uid="all">Everyone</button>
-                ${members.map(m => `<button class="split-chip active" data-uid="${m.userId}">${m.name.split(' ')[0]}</button>`).join('')}
-              </div>
-            </div>
-            <div id="customSplitSection" style="display:none">
-              <label class="muted" style="font-size:12px;font-weight:600;display:block;margin:4px 0 4px">Custom amounts per member</label>
-              ${members.map(m => `
-                <div style="display:flex;align-items:center;gap:8px;margin:4px 0">
-                  <span style="flex:1;font-size:13px">${m.name}</span>
-                  <input class="custom-share-input" data-uid="${m.userId}" type="number" min="0" step="0.01" placeholder="0.00" style="width:100px;margin:0;font-size:13px;padding:6px 8px;border-radius:8px;border:1.5px solid var(--border)">
-                </div>`).join('')}
+            <div id="customSplitInputs" style="display:none;flex-direction:column;gap:7px;margin-top:8px">
+              <span class="muted" style="font-size:12px">Enter each person's exact share (${escapeHtml(ledgerCurrency)}); leave 0 to exclude.</span>
+              ${members.map(m => `<label style="display:flex;align-items:center;gap:8px;font-size:13px;justify-content:space-between"><span>${escapeHtml(m.name)}</span><input class="custom-share-amount" type="number" min="0" step="${ledgerCurrency === 'JPY' ? '1' : '0.01'}" value="0" data-uid="${m.userId}" style="margin:0;width:140px" aria-label="Share for ${escapeHtml(m.name)}"></label>`).join('')}
+              <span id="customSplitTotal" class="muted" style="font-size:12px"></span>
             </div>
             <button id="addExpense" class="btn primary wide">Add expense</button>
           </div>
@@ -3047,30 +3201,47 @@ async function renderBudget(c) {
 
       <div class="panel">
         <h3>Who owes what?</h3>
-        <p class="muted">Net balance per member (paid minus share).</p>
+        <p class="muted">Net balance after shared expenses and repayments.</p>
         <div style="margin-top:24px">
-          ${owedCleared ? '<div class="asset" style="text-align:center;padding:20px"><b style="color:#2e7d32">All settled!</b><br><span class="muted" style="font-size:12px">All balances have been cleared.</span></div>' :
+          ${owedCleared ? '<div class="asset" style="text-align:center;padding:20px"><b style="color:#2e7d32">Balances hidden</b><br><span class="muted" style="font-size:12px">Ledger entries and net balances are unchanged.</span></div>' :
           (balances.length > 0 ? balances.map(b => {
               const net = Number(b.net || 0);
               const color = net > 0 ? '#2e7d32' : net < 0 ? 'var(--danger)' : 'var(--text-muted)';
-              const label = net > 0 ? 'is owed ' + sym + net.toFixed(2) : net < 0 ? 'owes ' + sym + Math.abs(net).toFixed(2) : 'settled up';
-              const netDisplay = net > 0 ? '+' + sym + net.toFixed(2) : net < 0 ? '-' + sym + Math.abs(net).toFixed(2) : sym + '0.00';
+              const label = net > 0 ? 'is owed ' + money(net) : net < 0 ? 'owes ' + money(Math.abs(net)) : 'settled up';
+              const netDisplay = net > 0 ? '+' + money(net) : net < 0 ? '-' + money(Math.abs(net)) : money(0);
               return `
               <div class="asset" style="display:flex;justify-content:space-between;align-items:center">
                 <div>
                   <b>${b.name}</b> <span class="muted" style="font-size:12px;margin-left:4px">${label}</span>
-                  <br><span class="muted" style="font-size:11px">Paid ${sym}${Number(b.paid).toFixed(2)} · Share ${sym}${Number(b.share || b.owes || 0).toFixed(2)}</span>
+
                 </div>
                 <span style="color:${color};font-weight:700;font-size:18px">${netDisplay}</span>
               </div>`;
           }).join('') : '<p class="muted">Add expenses to see balances.</p>')}
         </div>
-        <div style="display:flex;gap:12px;margin-top:24px">
-          <button id="clearOwed" class="btn wide" style="background:var(--bg-hover);color:var(--text);border:1.5px solid var(--border)">${owedCleared ? 'Restore balances' : 'Clear all balances'}</button>
+        <div style="display:${isViewer()?'none':'flex'};gap:12px;margin-top:24px">
+          <button id="clearOwed" class="btn wide" style="background:var(--bg-hover);color:var(--text);border:1.5px solid var(--border)">${owedCleared ? 'Show balances' : 'Hide balances'}</button>
           <button id="openSettleModal" class="btn primary wide">Record a Payment</button>
         </div>
       </div>
     </div>`;
+
+    // Custom split uses the same form without modifying Tom's existing equal-split controls.
+    const updateCustomSplitTotal = () => {
+        const values = [...document.querySelectorAll('#customSplitInputs .custom-share-amount')];
+        const total = values.reduce((sum, el) => sum + (Number(el.value) || 0), 0);
+        const output = $('customSplitTotal');
+        if (output) output.textContent = `Allocated: ${money(total)} of ${money(Number($('expAmt')?.value) || 0)}`;
+    };
+    if ($('expSplitMode')) $('expSplitMode').onchange = () => {
+        const custom = $('expSplitMode').value === 'custom';
+        $('splitSelector').style.display = custom ? 'none' : '';
+        $('splitAmongLabel').style.display = custom ? 'none' : '';
+        $('customSplitInputs').style.display = custom ? 'flex' : 'none';
+        updateCustomSplitTotal();
+    };
+    document.querySelectorAll('#customSplitInputs .custom-share-amount').forEach(input => input.oninput = updateCustomSplitTotal);
+    if ($('expAmt')) $('expAmt').addEventListener('input', updateCustomSplitTotal);
 
     // Split selector chip logic
     const splitSelector = $('splitSelector');
@@ -3091,53 +3262,42 @@ async function renderBudget(c) {
         });
     }
 
-    // Split mode toggle
-    let customSplitMode = false;
-    if ($('splitModeEqual')) $('splitModeEqual').onclick = () => {
-        customSplitMode = false;
-        $('splitModeEqual').classList.add('active');
-        $('splitModeCustom').classList.remove('active');
-        $('equalSplitSection').style.display = '';
-        $('customSplitSection').style.display = 'none';
-    };
-    if ($('splitModeCustom')) $('splitModeCustom').onclick = () => {
-        customSplitMode = true;
-        $('splitModeCustom').classList.add('active');
-        $('splitModeEqual').classList.remove('active');
-        $('equalSplitSection').style.display = 'none';
-        $('customSplitSection').style.display = '';
-    };
-
     if ($('addExpense')) $('addExpense').onclick = async () => {
         const amt = $('expAmt').value;
         if (!amt || Number(amt) <= 0) return say('Enter an amount');
+
+        const splitChips = document.querySelectorAll('#splitSelector .split-chip[data-uid]:not([data-uid="all"])');
+        const allChip = document.querySelector('#splitSelector .split-chip[data-uid="all"]');
+        let splitAmong = null;
+        if (allChip && !allChip.classList.contains('active')) {
+            const selected = [...splitChips].filter(ch => ch.classList.contains('active')).map(ch => parseInt(ch.dataset.uid));
+            if (!selected.length) return say('Select at least one member to split this expense.');
+            splitAmong = selected;
+        }
 
         const body = {
             paidById: $('expPayer').value,
             amount: amt,
             category: $('expCat').value,
             description: $('expDesc').value,
-            currency: tripDetail.trip.currency || 'USD'
+            currency: ledgerCurrency
         };
-
-        if (customSplitMode) {
-            const inputs = document.querySelectorAll('.custom-share-input');
-            const customShares = [...inputs]
-                .filter(inp => inp.value && Number(inp.value) > 0)
-                .map(inp => ({ userId: parseInt(inp.dataset.uid), amount: inp.value }));
-            if (customShares.length === 0) return say('Enter at least one custom share amount');
-            const shareTotal = customShares.reduce((s, c) => s + Number(c.amount), 0);
-            if (Math.abs(shareTotal - Number(amt)) > 0.01) return say('Custom shares (' + shareTotal.toFixed(2) + ') must equal total (' + Number(amt).toFixed(2) + ')');
-            body.customShares = customShares;
-        } else {
-            const splitChips = document.querySelectorAll('#splitSelector .split-chip[data-uid]:not([data-uid="all"])');
-            const allChip = document.querySelector('#splitSelector .split-chip[data-uid="all"]');
-            let splitAmong = null;
-            if (allChip && !allChip.classList.contains('active')) {
-                const selected = [...splitChips].filter(ch => ch.classList.contains('active')).map(ch => parseInt(ch.dataset.uid));
-                if (selected.length > 0) splitAmong = selected;
-            }
-            if (splitAmong) body.splitAmong = splitAmong;
+        if ($('expSplitMode')?.value === 'custom') {
+            const entries = [...document.querySelectorAll('#customSplitInputs .custom-share-amount')];
+            if (entries.some(el => el.value === '' || !Number.isFinite(Number(el.value)) || Number(el.value) < 0))
+                return say('Enter valid custom share amounts.');
+            const scale = ledgerCurrency === 'JPY' ? 1 : 100;
+            const inMinorUnits = value => Math.round(Number(value) * scale);
+            const validScale = value => Math.abs(Number(value) * scale - inMinorUnits(value)) < 1e-7;
+            if (!validScale(amt) || entries.some(el => !validScale(el.value)))
+                return say('Share amounts must use the correct currency precision.');
+            const allocated = entries.reduce((total, el) => total + inMinorUnits(el.value), 0);
+            if (allocated !== inMinorUnits(amt)) return say('Custom shares must add up to the expense total.');
+            body.customShares = entries.filter(el => Number(el.value) > 0).map(el => ({
+                userId: Number(el.dataset.uid), amount: el.value
+            }));
+        } else if (splitAmong) {
+            body.splitAmong = splitAmong;
         }
 
         try {
@@ -3186,7 +3346,7 @@ async function renderBudget(c) {
         try {
             $('settleSubmitBtn').disabled = true;
             await api('/api/trips/' + tripDetail.trip.id + '/expenses', { method: 'POST', body: JSON.stringify({
-                amount: amount, currency: tripDetail.trip.currency || 'USD', paidById: payer, category: 'SETTLEMENT', description: 'Settled up', splitAmong: [parseInt(recipient)]
+                amount: amount, currency: ledgerCurrency, paidById: payer, category: 'SETTLEMENT', description: 'Settled up', splitAmong: [parseInt(recipient)]
             }) });
             $('settleModal').classList.add('hidden');
             await refreshTrip(); renderBudget(c); say('Payment recorded successfully');
@@ -3203,13 +3363,13 @@ async function renderBudget(c) {
         try {
             await api('/api/trips/' + tripDetail.trip.id + '/toggle-owed', { method: 'POST' });
             await refreshTrip(); renderBudget(c);
-            say(tripDetail.trip.owedCleared ? 'All balances settled' : 'Balances restored');
+            say(tripDetail.trip.owedCleared ? 'Balances hidden (ledger unchanged)' : 'Balances shown');
         } catch (e) { say(e.message); }
     };
 }
 
 // --- Create Trip ---
-function showModal() {
+async function showModal() {
     if (currentUser) {
         const sym = {AUD:'A$',USD:'$',EUR:'€',GBP:'£',JPY:'¥',NZD:'NZ$',CAD:'C$',SGD:'S$',THB:'฿',IDR:'Rp'}[currentUser.defaultCurrency] || 'A$';
         if ($('currency')) $('currency').value = sym;
@@ -3217,6 +3377,7 @@ function showModal() {
         if ($('budget') && currentUser.defaultBudget) $('budget').value = currentUser.defaultBudget;
     }
     $('modal').classList.remove('hidden');
+    try { await prepareDestinations(); createDestinationPicker.refresh(); } catch(e) { say('Destination library is unavailable. You can still enter a custom city.'); }
 }
 if ($('newTrip')) $('newTrip').onclick = showModal;
 if ($('topNew')) $('topNew').onclick = showModal;
@@ -3238,8 +3399,10 @@ if ($('addCreateLeg')) $('addCreateLeg').onclick = () => addLegRow('createLegs')
 
 if ($('create')) {
     $('create').onclick = async () => {
-        const dest = $('dest').value;
+        const dest = $('dest').value.trim();
         if (!dest) return say('Primary city is required');
+        if (!validTripDates($('startDate').value, $('endDate').value)) return;
+        if (Number($('budget').value)<0) return say('Budget must be zero or greater.');
         const dates = formatDateRange($('startDate').value, $('endDate').value);
         const budgetVal = $('budget').value;
         const budgetStr = budgetVal ? `${$('currency').value}${Number(budgetVal).toLocaleString()} pp` : 'Budget TBD';
@@ -3249,16 +3412,20 @@ if ($('create')) {
         btn.classList.add('loading'); btn.disabled = true;
         try {
             const body = { destination: dest, dates, budget: budgetStr, people: Number($('people').value) || 1, startDate: $('startDate').value, endDate: $('endDate').value };
+            const selectedCity=createDestinationPicker?.selected();
+            if (selectedCity) body.destinationId=selectedCity.id;
             if (country) body.country = country;
             if (legs.length > 0) body.legs = legs;
-            await api('/api/trips', { method: 'POST', body: JSON.stringify(body) });
+            const created = await api('/api/trips', { method: 'POST', body: JSON.stringify(body) });
             $('modal').classList.add('hidden');
-            await renderDashboard();
+            await openTrip(created.id);
             say((dest.split(',')[0] || 'Trip') + ' created');
             $('dest').value = ''; $('country').value = ''; $('startDate').value = ''; $('endDate').value = ''; $('budget').value = ''; $('people').value = '4';
             $('currency').value = 'A$';
             $('currencyTrigger').textContent = 'A$ AUD';
             $('createLegs').innerHTML = '';
+            ['startDate','endDate'].forEach(id=>$(id)._flatpickr?.clear());
+            createDestinationPicker?.reset();
         } catch (e) { say(e.message); }
         btn.classList.remove('loading'); btn.disabled = false;
     };
@@ -3286,24 +3453,28 @@ function setCurrencySelect(triggerId, dropdownId, hiddenId, value) {
 function renderImagePicker(containerId, currentUrl) {
     const container = $(containerId);
     if (!container) return;
-    selectedTripImage = currentUrl || null;
-    container.innerHTML = TRIP_IMAGES.map(url => {
-        const selected = url === currentUrl ? ' selected' : '';
-        return `<div class="image-picker-item${selected}" data-url="${url}"><img src="${url}" alt="Trip photo" loading="lazy"></div>`;
-    }).join('');
+    selectedTripImage = currentUrl || '/images/custom-destination.svg';
+    const city=Destinations.findCity($('editDest').value, $('editCountry').value);
+    const photos=city ? [{name:city.name,photo:city.photo},...(city.attractions||[]).map(a=>({name:a.name,photo:a.photo}))].filter(x=>x.photo?.url) : [];
+    if (!photos.some(x=>x.photo.url===selectedTripImage)) photos.unshift({name:'Current cover',photo:{url:selectedTripImage}});
+    container.innerHTML=photos.map(({name,photo})=>`<button type="button" class="image-picker-item${photo.url===selectedTripImage?' selected':''}" data-url="${escapeHtml(photo.url)}" aria-label="Use ${escapeHtml(name)} photo" title="${escapeHtml([name,photo.credit,photo.license].filter(Boolean).join(' · '))}"><img src="${escapeHtml(photo.url)}" alt="${escapeHtml(name)}" loading="lazy"><span>${escapeHtml(name)}</span></button>`).join('');
     container.querySelectorAll('.image-picker-item').forEach(item => {
         item.onclick = () => {
             container.querySelectorAll('.image-picker-item').forEach(i => i.classList.remove('selected'));
-            item.classList.add('selected');
-            selectedTripImage = item.dataset.url;
+            item.classList.add('selected'); selectedTripImage=item.dataset.url;
         };
     });
+}
+function validTripDates(start,end) {
+    if (!!start !== !!end) { say('Choose both a start and an end date, or leave both empty.'); return false; }
+    if (start && (end<start || (Date.parse(end)-Date.parse(start))/86400000>365)) { say('Choose an end date on or after the start, within one year.'); return false; }
+    return true;
 }
 
 if ($('addEditLeg')) $('addEditLeg').onclick = () => addLegRow('editLegs');
 
 if ($('editTripBtn')) {
-    $('editTripBtn').onclick = () => {
+    $('editTripBtn').onclick = async () => {
         if (!tripDetail) return;
         const t = tripDetail.trip;
         $('editDest').value = t.city || '';
@@ -3331,6 +3502,7 @@ if ($('editTripBtn')) {
         const parsed = parseBudget(t.budget);
         setCurrencySelect('editCurrencyTrigger', 'editCurrencyDropdown', 'editCurrency', parsed.currency);
         $('editBudget').value = parsed.amount;
+        try { await prepareDestinations(); editDestinationPicker.refresh(); } catch(e) {}
         renderImagePicker('editImagePicker', t.imageUrl);
         $('editTripModal').classList.remove('hidden');
     };
@@ -3344,8 +3516,9 @@ if ($('editImageUpload')) {
         if (!file) return;
         const formData = new FormData();
         formData.append('file', file);
+        formData.append('tripId', String(tripDetail.trip.id));
         try {
-            const res = await fetch('/api/upload', { method: 'POST', body: formData });
+            const res = await uploadWithCsrf('/api/upload', formData);
             const data = await res.json();
             if (!res.ok) throw new Error(data.error || 'Upload failed');
             selectedTripImage = data.url;
@@ -3372,17 +3545,16 @@ if ($('editTripSave')) {
         if (!tripDetail) return;
         const startEl = $('editStartDate');
         const endEl = $('editEndDate');
-        const startVal = startEl._flatpickr ? startEl._flatpickr.formatDate(startEl._flatpickr.selectedDates[0], 'Y-m-d') : startEl.value;
-        const endVal = endEl._flatpickr ? endEl._flatpickr.formatDate(endEl._flatpickr.selectedDates[0], 'Y-m-d') : endEl.value;
+        const startVal = startEl.value;
+        const endVal = endEl.value;
+        if (!validTripDates(startVal,endVal)) return;
         const dates = formatDateRange(startVal, endVal);
         const budgetVal = $('editBudget').value;
         const budgetStr = budgetVal ? `${$('editCurrency').value}${Number(budgetVal).toLocaleString()} pp` : null;
         const body = {};
         if ($('editDest').value) body.city = $('editDest').value;
         body.title = ($('editDest').value || tripDetail.trip.city) + ', your way.';
-        if (dates !== 'Dates TBD') body.dates = dates;
-        if (startVal) body.startDate = startVal;
-        if (endVal) body.endDate = endVal;
+        body.dates = dates; body.startDate = startVal; body.endDate = endVal;
         if (budgetStr) body.budget = budgetStr;
         if (selectedTripImage) body.imageUrl = selectedTripImage;
         body.country = $('editCountry').value.trim() || null;
@@ -3393,10 +3565,8 @@ if ($('editTripSave')) {
             await api('/api/trips/' + tripDetail.trip.id, { method: 'PUT', body: JSON.stringify(body) });
             await refreshTrip();
             $('heroTitle').textContent = tripDetail.trip.title;
-            $('heroMeta').textContent = `${tripDetail.trip.dates} · ${tripDetail.memberCount} travellers · ${tripDetail.trip.budget}`;
-            if (tripDetail.trip.imageUrl) {
-                $('heroSection').style.backgroundImage = `url(${tripDetail.trip.imageUrl})`;
-            }
+            $('heroMeta').textContent = `${tripDetail.trip.dates} · ${tripDetail.trip.groupSize || tripDetail.memberCount} travellers · ${tripDetail.memberCount} joined · ${tripDetail.trip.budget}`;
+            updateHeroCover(); showTab(currentTab);
             $('editTripModal').classList.add('hidden');
             say('Trip updated');
         } catch (e) { say(e.message); }
@@ -3445,6 +3615,8 @@ if ($('deleteTrip')) {
 let friendsData = null;
 
 function showFriendsPage() {
+    hideCalendarOverview();
+    setWorkspaceNav('navFriends', 'Travel friends');
     if (tripDetail) { stopChatPolling(); stopTripPolling(); }
     $('dashboard').classList.add('hidden');
     $('tripView').classList.add('hidden');
@@ -3783,3 +3955,217 @@ if (typeof flatpickr !== 'undefined') {
 
     ['#startDate', '#endDate', '#editStartDate', '#editEndDate'].forEach(initCustomDatePicker);
 }
+
+
+// --- Workspace navigation and dashboard ---
+function setWorkspaceNav(active, breadcrumb) {
+    window.scrollTo({top:0, behavior:'instant'});
+    ['navTrips', 'navExplore', 'navCalendar', 'navFriends'].forEach(id => $(id)?.classList.toggle('active', id === active));
+    if ($('workspaceBreadcrumb')) $('workspaceBreadcrumb').textContent = breadcrumb;
+    if ($('todayLabel')) $('todayLabel').textContent = new Date().toLocaleDateString('en-AU', {weekday:'short', day:'numeric', month:'short'});
+}
+function hideCalendarOverview() { $('calendarOverview')?.classList.add('hidden'); $('exploreView')?.classList.add('hidden'); }
+function updateDashboardStats() {
+    const today = new Date(); today.setHours(0,0,0,0);
+    if ($('dashboardGreeting')) $('dashboardGreeting').textContent = 'Welcome back, ' + (currentUser?.name || 'traveller').split(' ')[0];
+    if ($('statTrips')) $('statTrips').textContent = dashboardTrips.length;
+    if ($('statUpcoming')) $('statUpcoming').textContent = dashboardTrips.filter(t => t.rawEndDate && new Date(t.rawEndDate + 'T23:59:59') >= today).length;
+    if ($('statDays')) $('statDays').textContent = dashboardTrips.reduce((sum,t) => {
+        if (!t.rawStartDate || !t.rawEndDate) return sum;
+        return sum + Math.max(0, Math.round((Date.parse(t.rawEndDate) - Date.parse(t.rawStartDate)) / 86400000) + 1);
+    },0);
+}
+if ($('tripSearch')) $('tripSearch').oninput = renderTripCards;
+if ($('navTrips')) $('navTrips').onclick = () => $('brandHome').click();
+if ($('navFriends')) $('navFriends').onclick = showFriendsPage;
+if ($('navSettings')) $('navSettings').onclick = () => $('accountBtn').click();
+if ($('navCalendar')) $('navCalendar').onclick = showCalendarOverview;
+if ($('navExplore')) $('navExplore').onclick = showTravelAtlas;
+async function showTravelAtlas() {
+    stopChatPolling(); stopTripPolling(); tripDetail=null; hideCalendarOverview();
+    ['dashboard','tripView','friendsView'].forEach(id=>$(id).classList.add('hidden'));
+    $('exploreView').classList.remove('hidden'); setWorkspaceNav('navExplore','Travel Atlas');
+    await Destinations.render($('exploreView'), {onPlan:async(city)=>{await showModal(); createDestinationPicker?.select(city);}});
+}
+
+async function showCalendarOverview() {
+    stopChatPolling(); stopTripPolling(); tripDetail = null;
+    ['dashboard','tripView','friendsView','exploreView'].forEach(id => $(id).classList.add('hidden'));
+    setWorkspaceNav('navCalendar', 'Calendar');
+    let main = $('calendarOverview');
+    if (!main) { main = document.createElement('main'); main.id = 'calendarOverview'; main.style.cssText='padding:36px 40px;max-width:1600px;margin:auto;width:100%'; $('app').appendChild(main); }
+    main.classList.remove('hidden');
+    main.innerHTML = '<p class="muted" role="status">Loading your calendar…</p>';
+    try {
+        const trips = await api('/api/trips');
+        main.innerHTML = '<div class="heading"><div><h2>Your calendar</h2></div><div><label for="calendarTripSelect" class="muted">Choose a trip</label><select id="calendarTripSelect" style="min-width:200px;max-width:320px"></select></div></div><div id="calendarOverviewContent"></div>';
+        if (!trips.length) {
+            $('calendarOverviewContent').innerHTML='<div class="panel"><h3>No trips yet</h3><p class="muted">Create a trip with travel dates, then add activities to your calendar.</p><button id="calendarCreateTrip" class="btn primary">Create your first trip</button></div>';
+            $('calendarCreateTrip').onclick=showModal; $('calendarTripSelect').disabled=true; return;
+        }
+        trips.forEach(t => { const option=document.createElement('option'); option.value=t.id; option.textContent=t.title; $('calendarTripSelect').appendChild(option); });
+        let sequence=0;
+        const load = async () => {
+            const request=++sequence, id=$('calendarTripSelect').value;
+            $('calendarOverviewContent').innerHTML='<p class="muted" role="status">Loading activities…</p>';
+            try {
+                const detail=await api('/api/trips/'+id);
+                if (request!==sequence) return;
+                TripCalendar.render($('calendarOverviewContent'), detail, {
+                    readOnly:detail.members.some(m=>m.userId===currentUser.id && m.role==='VIEWER'), api, notify:say,
+                    refresh:()=>api('/api/trips/'+id),
+                    editTripDates:detail.members.some(m=>m.userId===currentUser.id && m.role==='OWNER') ? async()=>{ await openTrip(id); $('editTripBtn').click(); } : null
+                });
+            } catch(e) { $('calendarOverviewContent').textContent=e.message; }
+        };
+        $('calendarTripSelect').onchange=load; await load();
+    } catch(e) { main.textContent=e.message; }
+}
+
+// --- Passwordless email sign-in ---
+let otpAddress = '', otpCooldownUntil = 0, otpCooldownTimer;
+function showOtpError(message) {
+    if (!$('otpError')) return;
+    $('otpError').textContent=message; $('otpError').classList.toggle('hidden', !message);
+}
+function resetOtpEntry() {
+    otpAddress=''; clearInterval(otpCooldownTimer);
+    $('otpAuthCard')?.classList.remove('hidden'); $('passwordAuthCard')?.classList.add('hidden');
+    $('verifyCard')?.classList.add('hidden'); $('resetPasswordCard')?.classList.add('hidden');
+    signupMode = false;
+    $('signupName')?.classList.add('hidden');
+    $('authPasswordConfirm')?.classList.add('hidden');
+    $('passwordHint')?.classList.add('hidden');
+    if ($('forgotPasswordBtn')) $('forgotPasswordBtn').classList.remove('hidden');
+    if ($('authTitle')) $('authTitle').textContent = 'Sign in';
+    if ($('authToggle')) $('authToggle').textContent = 'New here? Create an account';
+    if ($('login')) $('login').textContent = 'Log in';
+    if ($('authPassword')) $('authPassword').value = '';
+    if ($('authEmail')) $('authEmail').value = '';
+    if ($('otpEmail')) $('otpEmail').value = '';
+    if ($('otpName')) $('otpName').value = '';
+    if ($('resetCode')) $('resetCode').value = '';
+    if ($('resetNewPassword')) $('resetNewPassword').value = '';
+    if ($('resetConfirmPassword')) $('resetConfirmPassword').value = '';
+    $('otpEntry')?.classList.remove('hidden');
+    $('otpVerifyEntry')?.classList.add('hidden');
+    if ($('otpCode')) $('otpCode').value=''; showOtpError('');
+}
+function updateOtpCooldown() {
+    const remaining=Math.max(0,Math.ceil((otpCooldownUntil-Date.now())/1000));
+    if ($('otpResendBtn')) { $('otpResendBtn').disabled=remaining>0; $('otpResendBtn').textContent=remaining ? 'Resend code in '+remaining+'s' : 'Resend code'; }
+    if (!remaining) clearInterval(otpCooldownTimer);
+}
+async function requestLoginCode(resend=false) {
+    const input=$('otpEmail');
+    if (!resend && !input.reportValidity()) return;
+    const address=resend?otpAddress:input.value.trim().toLowerCase();
+    const btn=resend?$('otpResendBtn'):$('otpRequestBtn');
+    btn.disabled=true; btn.classList.add('loading'); showOtpError('');
+    try {
+        await api('/api/auth/code/request',{method:'POST',body:JSON.stringify({email:address})});
+        otpAddress=address; $('otpEmailDisplay').textContent=address;
+        $('otpEntry').classList.add('hidden'); $('otpVerifyEntry').classList.remove('hidden');
+        $('otpCode').value=''; $('otpCode').focus();
+        otpCooldownUntil=Date.now()+60000; clearInterval(otpCooldownTimer);
+        otpCooldownTimer=setInterval(updateOtpCooldown,1000); updateOtpCooldown();
+    } catch(e) { showOtpError(e.message); }
+    finally { btn.classList.remove('loading'); btn.disabled=false; updateOtpCooldown(); }
+}
+// Password recovery: separate challenge from sign-in. Resetting a password does not create a session.
+let resetAddress = '';
+function resetPasswordError(message) {
+    $('resetError').textContent = message;
+    $('resetError').classList.toggle('hidden', !message);
+}
+function showPasswordSignIn() {
+    $('resetPasswordCard').classList.add('hidden');
+    $('passwordAuthCard').classList.remove('hidden');
+    $('otpAuthCard').classList.add('hidden');
+    $('verifyCard').classList.add('hidden');
+}
+if ($('forgotPasswordBtn')) $('forgotPasswordBtn').onclick = () => {
+    $('passwordAuthCard').classList.add('hidden');
+    $('otpAuthCard').classList.add('hidden');
+    $('resetPasswordCard').classList.remove('hidden');
+    $('resetRequestStep').classList.remove('hidden');
+    $('resetConfirmStep').classList.add('hidden');
+    $('resetTitle').textContent = 'Reset password';
+    $('resetEmail').value = $('authEmail').value.trim();
+    resetPasswordError('');
+    $('resetEmail').focus();
+};
+if ($('resetBackBtn')) $('resetBackBtn').onclick = showPasswordSignIn;
+async function requestPasswordResetCode() {
+    const address = $('resetEmail').value.trim().toLowerCase();
+    if (!$('resetEmail').reportValidity()) return;
+    const btn = $('resetRequestBtn');
+    btn.disabled = true; resetPasswordError('');
+    try {
+        await api('/api/auth/password/reset/request', { method: 'POST', body: JSON.stringify({ email: address }) });
+        resetAddress = address;
+        $('resetRequestStep').classList.add('hidden');
+        $('resetConfirmStep').classList.remove('hidden');
+        $('resetTitle').textContent = 'Check your inbox';
+        $('resetCode').value = '';
+        $('resetCode').focus();
+    } catch (e) { resetPasswordError(e.message); }
+    finally { btn.disabled = false; }
+}
+if ($('resetRequestBtn')) $('resetRequestBtn').onclick = requestPasswordResetCode;
+if ($('resetResendBtn')) $('resetResendBtn').onclick = async () => {
+    const btn = $('resetResendBtn'); btn.disabled = true; resetPasswordError('');
+    try {
+        await api('/api/auth/password/reset/request', { method: 'POST', body: JSON.stringify({ email: resetAddress }) });
+        say('If the account exists, another code has been sent.');
+    } catch(e) { resetPasswordError(e.message); }
+    finally { btn.disabled = false; }
+};
+if ($('resetConfirmBtn')) $('resetConfirmBtn').onclick = async () => {
+    const code = $('resetCode').value.trim();
+    const password = $('resetNewPassword').value;
+    if (!/^[0-9]{6}$/.test(code)) { resetPasswordError('Enter the six-digit code.'); return; }
+    if (password !== $('resetConfirmPassword').value) { resetPasswordError('Passwords do not match.'); return; }
+    if (password.length < 8 || !/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/[0-9]/.test(password)) {
+        resetPasswordError('Use at least 8 characters, including uppercase, lowercase, and a number.'); return;
+    }
+    const btn = $('resetConfirmBtn'); btn.disabled = true; resetPasswordError('');
+    try {
+        await api('/api/auth/password/reset/confirm', { method: 'POST', body: JSON.stringify({ email: resetAddress, code, password }) });
+        $('authEmail').value = resetAddress;
+        $('authPassword').value = '';
+        $('resetNewPassword').value = '';
+        $('resetConfirmPassword').value = '';
+        showPasswordSignIn();
+        say('Password updated. Sign in with your new password.');
+        $('authPassword').focus();
+    } catch (e) { resetPasswordError(e.message); }
+    finally { btn.disabled = false; }
+};
+if ($('resetEmail')) $('resetEmail').addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); requestPasswordResetCode(); }
+});
+if ($('resetCode')) $('resetCode').addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); $('resetConfirmBtn').click(); }
+});
+if ($('authPasswordToggle')) $('authPasswordToggle').onclick=()=>{ $('otpAuthCard').classList.add('hidden'); $('passwordAuthCard').classList.remove('hidden'); $('authEmail').focus(); };
+if ($('authOtpToggle')) $('authOtpToggle').onclick=resetOtpEntry;
+if ($('otpBackBtn')) $('otpBackBtn').onclick=resetOtpEntry;
+if ($('otpRequestBtn')) $('otpRequestBtn').onclick=()=>requestLoginCode();
+if ($('otpResendBtn')) $('otpResendBtn').onclick=()=>requestLoginCode(true);
+if ($('otpVerifyBtn')) $('otpVerifyBtn').onclick=async()=>{
+    const code=$('otpCode').value.trim();
+    if (!/^[0-9]{6}$/.test(code)) { showOtpError('Enter the 6-digit code from your email.'); return; }
+    const btn=$('otpVerifyBtn'); btn.disabled=true; btn.classList.add('loading'); showOtpError('');
+    try {
+        const name = $('otpName')?.value.trim() || '';
+        currentUser = await api('/api/auth/code/verify', {method:'POST', body:JSON.stringify({email:otpAddress,code,name})});
+        await enterApp();
+    }
+    catch(e) { showOtpError(e.message); }
+    finally { btn.disabled=false; btn.classList.remove('loading'); }
+};
+if ($('otpEmail')) $('otpEmail').addEventListener('keydown',e=>{if(e.key==='Enter') {$('otpRequestBtn').click(); e.preventDefault();}});
+if ($('otpCode')) $('otpCode').addEventListener('keydown',e=>{if(e.key==='Enter') {$('otpVerifyBtn').click(); e.preventDefault();}});
+if ($('authPassword')) $('authPassword').addEventListener('keydown',e=>{if(e.key==='Enter') {$('login').click(); e.preventDefault();}});
+if ($('demoAccountBtn')) $('demoAccountBtn').onclick=()=>{ $('authEmail').value='abdul@example.com'; $('authPassword').value='Demo1234'; $('login').focus(); };

@@ -18,8 +18,4 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     void markAllRead(Long userId);
 
     void deleteByUserId(Long userId);
-
-    @Modifying
-    @Query("DELETE FROM Notification n WHERE n.trip.id = :tripId")
-    void deleteByTripId(Long tripId);
 }

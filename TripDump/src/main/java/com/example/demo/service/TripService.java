@@ -18,16 +18,7 @@ import java.util.*;
 @RequiredArgsConstructor
 public class TripService {
 
-    private static final String[] TRIP_IMAGES = {
-            "https://images.unsplash.com/photo-1503220317375-aaad61436b1b?auto=format&fit=crop&w=1400&q=80",
-            "https://images.unsplash.com/photo-1476514525535-07fb3b4ae5f1?auto=format&fit=crop&w=1400&q=80",
-            "https://images.unsplash.com/photo-1530789253388-582c481c54b0?auto=format&fit=crop&w=1400&q=80",
-            "https://images.unsplash.com/photo-1488646953014-85cb44e25828?auto=format&fit=crop&w=1400&q=80",
-            "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1400&q=80",
-            "https://images.unsplash.com/photo-1469854523086-cc02fe5d8800?auto=format&fit=crop&w=1400&q=80",
-            "https://images.unsplash.com/photo-1433086966358-54859d0ed716?auto=format&fit=crop&w=1400&q=80",
-            "https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=1400&q=80"
-    };
+    private final DestinationService destinationService;
 
     private final TripRepository tripRepository;
     private final TripMemberRepository tripMemberRepository;
@@ -41,8 +32,8 @@ public class TripService {
     private final ExpenseShareRepository expenseShareRepository;
     private final ChatMessageRepository chatMessageRepository;
     private final TripLegRepository tripLegRepository;
-    private final NotificationRepository notificationRepository;
     private final GeminiService geminiService;
+    private final UploadedMediaAccess uploadedMediaAccess;
     private final ObjectMapper objectMapper;
 
     public List<Trip> getTripsForUser(Long userId) {
@@ -51,23 +42,37 @@ public class TripService {
 
     @Transactional
     public Trip createTrip(CreateTripRequest request, Long userId) {
-        String raw = request.getDestination() != null ? request.getDestination() : "New trip";
-        String city = raw.contains(",") ? raw.split(",")[0].trim() : raw.trim();
+        String raw = request.getDestination() == null ? "" : request.getDestination().trim();
+        if (raw.isBlank() || raw.length() > 120) throw new IllegalArgumentException("Enter a destination between 1 and 120 characters.");
+        validateTravelDates(request.getStartDate(), request.getEndDate());
+        if (request.getPeople() < 1 || request.getPeople() > 100) throw new IllegalArgumentException("Choose between 1 and 100 travellers.");
+        var destination = request.getDestinationId() != null && !request.getDestinationId().isBlank()
+                ? Optional.of(destinationService.findCityById(request.getDestinationId()).orElseThrow(() -> new IllegalArgumentException("Choose a destination from the list, or use a custom city.")))
+                : destinationService.findCity(raw, request.getCountry());
+        String city = destination.map(DestinationService.City::name).orElse(raw);
+        String country = destination.map(DestinationService.City::country).orElse(request.getCountry());
+        if (request.getLegs() != null) {
+            if (request.getLegs().size() > 20) throw new IllegalArgumentException("Choose up to 20 city stops.");
+            long days = request.getStartDate() == null || request.getStartDate().isBlank() ? 366 : ChronoUnit.DAYS.between(LocalDate.parse(request.getStartDate()), LocalDate.parse(request.getEndDate())) + 1;
+            for (var leg : request.getLegs()) {
+                if (leg.getCity() == null || leg.getCity().isBlank() || leg.getCity().length() > 120 || leg.getStartDay() < 1 || leg.getEndDay() < leg.getStartDay() || leg.getEndDay() > days)
+                    throw new IllegalArgumentException("Each city stop needs a name and a valid day range inside your trip.");
+            }
+        }
 
         Trip trip = Trip.builder()
                 .city(city)
-                .country(request.getCountry())
+                .country(country)
                 .title(city + ", your way.")
                 .dates(request.getDates() != null ? request.getDates() : "Dates TBD")
                 .rawStartDate(request.getStartDate())
                 .rawEndDate(request.getEndDate())
                 .budget(request.getBudget() != null ? request.getBudget() : "Budget TBD")
-                .currency(request.getCurrency() != null && !request.getCurrency().isBlank()
-                        ? request.getCurrency().toUpperCase() : "USD")
                 .groupSize(request.getPeople() > 0 ? request.getPeople() : 1)
                 .status("New")
-                .imageUrl(TRIP_IMAGES[Math.abs(raw.hashCode()) % TRIP_IMAGES.length])
+                .imageUrl("/images/custom-destination.svg")
                 .build();
+        if (destination.isPresent()) applyDestinationCover(trip, destination.get());
         trip = tripRepository.save(trip);
 
         if (request.getLegs() != null && !request.getLegs().isEmpty()) {
@@ -91,6 +96,24 @@ public class TripService {
         tripMemberRepository.save(member);
 
         return trip;
+    }
+
+    private void applyDestinationCover(Trip trip, DestinationService.City city) {
+        if (city.photo() == null || city.photo().url() == null) return;
+        trip.setImageUrl(city.photo().url());
+        trip.setCoverSourceUrl(city.photo().sourceUrl());
+        trip.setCoverCredit(city.photo().credit());
+        trip.setCoverLicense(city.photo().license());
+    }
+
+    private void validateTravelDates(String start, String end) {
+        boolean hasStart = start != null && !start.isBlank(), hasEnd = end != null && !end.isBlank();
+        if (hasStart != hasEnd) throw new IllegalArgumentException("Choose both a start date and an end date.");
+        if (!hasStart) return;
+        try {
+            long days = ChronoUnit.DAYS.between(LocalDate.parse(start), LocalDate.parse(end));
+            if (days < 0 || days > 365) throw new IllegalArgumentException("Your end date must be on or after the start, with a trip no longer than one year.");
+        } catch (java.time.format.DateTimeParseException e) { throw new IllegalArgumentException("Choose valid travel dates."); }
     }
 
     public TripDetailResponse getTripDetail(Long tripId, Long userId) {
@@ -152,7 +175,10 @@ public class TripService {
     public Trip editTrip(Long tripId, String city, String title, String dates, String budget, String status, String imageUrl, String startDate, String endDate, String country, List<CreateTripRequest.LegInput> legs) {
         Trip trip = tripRepository.findById(tripId)
                 .orElseThrow(() -> new IllegalArgumentException("Trip not found"));
-        if (city != null && !city.isBlank()) trip.setCity(city);
+        validateTravelDates(startDate != null ? startDate : trip.getRawStartDate(), endDate != null ? endDate : trip.getRawEndDate());
+        boolean destinationChanged = (city != null && !city.equals(trip.getCity())) || (country != null && !country.equals(trip.getCountry()));
+        if (city != null && (city.isBlank() || city.length() > 120)) throw new IllegalArgumentException("Enter a city between 1 and 120 characters.");
+        if (city != null) trip.setCity(city.trim());
         if (title != null && !title.isBlank()) trip.setTitle(title);
         if (dates != null) trip.setDates(dates);
         if (budget != null) trip.setBudget(budget);
@@ -161,6 +187,29 @@ public class TripService {
         if (startDate != null) trip.setRawStartDate(startDate);
         if (endDate != null) trip.setRawEndDate(endDate);
         if (country != null) trip.setCountry(country);
+        var catalogCity = destinationService.findCity(trip.getCity(), trip.getCountry());
+        if (catalogCity.isPresent()) { trip.setCity(catalogCity.get().name()); trip.setCountry(catalogCity.get().country()); }
+        if (legs != null) {
+            if (legs.size() > 20) throw new IllegalArgumentException("Choose up to 20 city stops.");
+            long maxDay = trip.getRawStartDate() == null || trip.getRawStartDate().isBlank() ? 366 : ChronoUnit.DAYS.between(LocalDate.parse(trip.getRawStartDate()), LocalDate.parse(trip.getRawEndDate())) + 1;
+            for (var leg : legs) {
+                if (leg.getCity() == null || leg.getCity().isBlank() || leg.getCity().length() > 120 || leg.getStartDay() < 1 || leg.getEndDay() < leg.getStartDay() || leg.getEndDay() > maxDay)
+                    throw new IllegalArgumentException("Each city stop needs a name and a valid day range inside your trip.");
+            }
+        }
+        if (imageUrl != null && !imageUrl.isBlank()) {
+            DestinationService.Photo matchingPhoto = destinationService.catalog().cities().stream()
+                    .flatMap(c -> java.util.stream.Stream.concat(java.util.stream.Stream.of(c.photo()),
+                            c.attractions() == null ? java.util.stream.Stream.empty() : c.attractions().stream().map(DestinationService.Attraction::photo)))
+                    .filter(Objects::nonNull).filter(p -> imageUrl.equals(p.url())).findFirst().orElse(null);
+            trip.setCoverSourceUrl(matchingPhoto == null ? null : matchingPhoto.sourceUrl());
+            trip.setCoverCredit(matchingPhoto == null ? null : matchingPhoto.credit());
+            trip.setCoverLicense(matchingPhoto == null ? null : matchingPhoto.license());
+        } else if (destinationChanged) {
+            trip.setImageUrl("/images/custom-destination.svg");
+            trip.setCoverSourceUrl(null); trip.setCoverCredit(null); trip.setCoverLicense(null);
+            if (catalogCity.isPresent()) applyDestinationCover(trip, catalogCity.get());
+        }
         trip = tripRepository.save(trip);
 
         if (legs != null) {
@@ -212,11 +261,6 @@ public class TripService {
                 .orElseThrow(() -> new IllegalArgumentException("Trip not found"));
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
-        TripMember member = tripMemberRepository.findByTripIdAndUserId(tripId, userId)
-                .orElseThrow(() -> new IllegalStateException("Not a member of this trip"));
-        if ("VIEWER".equals(member.getRole())) {
-            throw new IllegalStateException("Viewers cannot modify trip content");
-        }
         List<ItineraryStop> existing = itineraryStopRepository.findByTripIdAndDayNumberOrderByOrderIndex(tripId, dayNumber);
         int nextOrder = existing.isEmpty() ? 0 : existing.get(existing.size() - 1).getOrderIndex() + 1;
 
@@ -242,24 +286,50 @@ public class TripService {
     }
 
     @Transactional
-    public ItineraryStop setItemStatus(Long stopId, String status, Long userId) {
+    public ItineraryStop setItemStatus(Long stopId, String status, Long callerId) {
         ItineraryStop stop = itineraryStopRepository.findById(stopId)
                 .orElseThrow(() -> new IllegalArgumentException("Item not found"));
-
-        if (!Set.of("PROPOSED", "CONFIRMED", "REJECTED").contains(status)) {
-            throw new IllegalArgumentException("Invalid status: " + status);
-        }
-
-        Long tripId = stop.getTrip().getId();
-        TripMember member = tripMemberRepository.findByTripIdAndUserId(tripId, userId)
+        TripMember member = tripMemberRepository.findByTripIdAndUserId(stop.getTrip().getId(), callerId)
                 .orElseThrow(() -> new IllegalStateException("Not a member of this trip"));
-
         if (!"OWNER".equals(member.getRole())) {
-            throw new IllegalStateException("Only the trip owner can change item status");
+            throw new IllegalStateException("Only the trip owner can confirm or reject activities");
         }
-
+        if (status == null || !Set.of("PROPOSED", "CONFIRMED", "DISCARDED").contains(status)) {
+            throw new IllegalArgumentException("Invalid activity status");
+        }
         stop.setStatus(status);
         return itineraryStopRepository.save(stop);
+    }
+
+    @Transactional
+    public List<ItineraryStop> moveStop(Long tripId, Long stopId, String direction, Long callerId) {
+        TripMember member = tripMemberRepository.findByTripIdAndUserId(tripId, callerId)
+                .orElseThrow(() -> new IllegalStateException("Not a member of this trip"));
+        if ("VIEWER".equals(member.getRole())) {
+            throw new IllegalStateException("Viewers cannot reorder activities");
+        }
+        if (!"up".equals(direction) && !"down".equals(direction)) {
+            throw new IllegalArgumentException("Direction must be up or down");
+        }
+        ItineraryStop selected = itineraryStopRepository.findById(stopId)
+                .orElseThrow(() -> new IllegalArgumentException("Activity not found"));
+        if (!selected.getTrip().getId().equals(tripId)) {
+            throw new IllegalArgumentException("Activity does not belong to this trip");
+        }
+        List<ItineraryStop> dayStops = new ArrayList<>(
+                itineraryStopRepository.findByTripIdAndDayNumberOrderByOrderIndex(tripId, selected.getDayNumber()));
+        dayStops.sort(Comparator.comparingInt(ItineraryStop::getOrderIndex).thenComparing(ItineraryStop::getId));
+        int index = -1;
+        for (int i = 0; i < dayStops.size(); i++) {
+            if (dayStops.get(i).getId().equals(stopId)) { index = i; break; }
+        }
+        if (index < 0) throw new IllegalArgumentException("Activity not found on this day");
+        int target = index + ("up".equals(direction) ? -1 : 1);
+        if (target < 0 || target >= dayStops.size()) return dayStops;
+        Collections.swap(dayStops, index, target);
+        // Renumber to normalise legacy duplicates/gaps and persist the complete day order.
+        for (int i = 0; i < dayStops.size(); i++) dayStops.get(i).setOrderIndex(i);
+        return itineraryStopRepository.saveAll(dayStops);
     }
 
     @Transactional
@@ -274,6 +344,7 @@ public class TripService {
 
     @Transactional
     public Map<String, Object> smartAddInspiration(Long tripId, Long userId, String type, String content, String metadata) {
+        verifyUploadedInspiration(tripId, type, content);
         Trip trip = tripRepository.findById(tripId)
                 .orElseThrow(() -> new IllegalArgumentException("Trip not found"));
         User user = userRepository.findById(userId)
@@ -366,9 +437,8 @@ public class TripService {
                     insp.setExtractedJson(cleaned);
                     inspirationRepository.save(insp);
                 }
-            } catch (GeminiOverloadedException e) {
-                System.err.println("Gemini overloaded: " + e.getMessage());
-                insp.setProcessingStatus("COMPLETE");
+            } catch (AiServiceException e) {
+                insp.setProcessingStatus("FAILED");
                 inspirationRepository.save(insp);
                 Map<String, Object> result = new HashMap<>();
                 result.put("inspiration", insp);
@@ -377,12 +447,13 @@ public class TripService {
                 result.put("aiError", e.getMessage());
                 return result;
             } catch (Exception e) {
-                System.err.println("Smart inspiration processing failed: " + e.getMessage());
                 insp.setProcessingStatus("FAILED");
                 inspirationRepository.save(insp);
+                return Map.of("inspiration", insp, "generatedStops", generatedStops,
+                        "aiAvailable", true, "aiError", "Could not process these suggestions. Please try again.");
             }
         } else {
-            insp.setProcessingStatus("COMPLETE");
+            insp.setProcessingStatus("PENDING");
             inspirationRepository.save(insp);
         }
 
@@ -393,7 +464,15 @@ public class TripService {
         return result;
     }
 
+    private void verifyUploadedInspiration(Long tripId, String type, String content) {
+        if (("IMAGE".equals(type) || "VOICE".equals(type))
+                && !uploadedMediaAccess.belongsToTrip(content, tripId)) {
+            throw new IllegalArgumentException("Upload this file to the current trip before adding it.");
+        }
+    }
+
     public Inspiration addInspiration(Long tripId, Long userId, String type, String content, String metadata) {
+        verifyUploadedInspiration(tripId, type, content);
         Trip trip = tripRepository.findById(tripId)
                 .orElseThrow(() -> new IllegalArgumentException("Trip not found"));
         User user = userRepository.findById(userId)
@@ -425,18 +504,25 @@ public class TripService {
         List<Inspiration> used = inspirationRepository.findByTripIdOrderByCreatedAtDesc(tripId).stream()
                 .filter(i -> "USED".equals(i.getProcessingStatus()))
                 .toList();
+        for (Inspiration inspiration : used) {
+            itineraryStopRepository.clearInspirationReference(inspiration.getId());
+        }
         inspirationRepository.deleteAll(used);
     }
 
-    @Transactional
     public List<ItineraryStop> generateItinerary(Long tripId) {
         tripRepository.findById(tripId)
                 .orElseThrow(() -> new IllegalArgumentException("Trip not found"));
-
-        List<Inspiration> inspirations = inspirationRepository.findByTripIdOrderByCreatedAtDesc(tripId);
-        markInspirationsUsed(inspirations);
-
-        return itineraryStopRepository.findByTripIdOrderByDayNumberAscOrderIndexAsc(tripId);
+        // Archive completed inspirations only if they are linked to saved activities.
+        List<ItineraryStop> saved = itineraryStopRepository.findByTripIdOrderByDayNumberAscOrderIndexAsc(tripId);
+        for (ItineraryStop stop : saved) {
+            Inspiration source = stop.getInspiration();
+            if (source != null && "COMPLETE".equals(source.getProcessingStatus())) {
+                source.setProcessingStatus("USED");
+                inspirationRepository.save(source);
+            }
+        }
+        return saved;
     }
 
     public Map<String, Object> processAllInspirations(Long tripId) {
@@ -444,7 +530,7 @@ public class TripService {
                 .orElseThrow(() -> new IllegalArgumentException("Trip not found"));
 
         List<Inspiration> pending = inspirationRepository.findByTripIdOrderByCreatedAtDesc(tripId).stream()
-                .filter(i -> "PENDING".equals(i.getProcessingStatus()) || "PROCESSING".equals(i.getProcessingStatus()))
+                .filter(i -> "PENDING".equals(i.getProcessingStatus()) || "PROCESSING".equals(i.getProcessingStatus()) || "FAILED".equals(i.getProcessingStatus()))
                 .toList();
 
         List<Map<String, Object>> generatedStops = new ArrayList<>();
@@ -475,6 +561,11 @@ public class TripService {
                 List<Map<String, Object>> items = objectMapper.readValue(cleaned, new TypeReference<>() {});
 
                 for (Map<String, Object> item : items) {
+                    int sourceIndex = item.get("sourceIndex") instanceof Number n ? n.intValue() : -1;
+                    if (sourceIndex < 1 || sourceIndex > pending.size()) {
+                        throw new IllegalArgumentException("AI suggestion has no valid inspiration source");
+                    }
+                    Long sourceInspirationId = pending.get(sourceIndex - 1).getId();
                     String time = (String) item.getOrDefault("time", "09:00");
                     String category = (String) item.getOrDefault("category", "ACTIVITY");
                     String confidence = (String) item.getOrDefault("confidence", "MEDIUM");
@@ -497,6 +588,7 @@ public class TripService {
                     Double lng = item.get("longitude") instanceof Number nlg ? nlg.doubleValue() : null;
 
                     Map<String, Object> stopInfo = new HashMap<>();
+                    stopInfo.put("sourceInspirationId", sourceInspirationId);
                     stopInfo.put("name", stopName);
                     stopInfo.put("category", category);
                     stopInfo.put("time", time);
@@ -514,14 +606,15 @@ public class TripService {
                     generatedStops.add(stopInfo);
                 }
             }
-        } catch (GeminiOverloadedException e) {
+        } catch (AiServiceException e) {
             Map<String, Object> result = new HashMap<>();
             result.put("generatedStops", generatedStops);
             result.put("aiAvailable", geminiService.isAvailable());
             result.put("aiError", e.getMessage());
             return result;
         } catch (Exception e) {
-            System.err.println("Batch inspiration processing failed: " + e.getMessage());
+            return Map.of("generatedStops", List.of(), "aiAvailable", geminiService.isAvailable(),
+                    "aiError", "Could not read the AI suggestions. Please try again.");
         }
 
         if (!generatedStops.isEmpty()) {
@@ -544,6 +637,30 @@ public class TripService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
 
+        if (stopsData == null || stopsData.isEmpty() || stopsData.size() > 100) {
+            throw new IllegalArgumentException("Choose between 1 and 100 reviewed suggestions");
+        }
+        // Check every relationship before saving, so a cross-trip reference cannot produce partial writes.
+        Map<Long, Inspiration> sources = new HashMap<>();
+        for (Map<String, Object> item : stopsData) {
+            Object sourceValue = item.get("sourceInspirationId");
+            if (!(sourceValue instanceof Number sourceNumber)
+                    || !Double.isFinite(sourceNumber.doubleValue())
+                    || sourceNumber.doubleValue() != sourceNumber.longValue()
+                    || sourceNumber.longValue() <= 0) {
+                throw new IllegalArgumentException("Each AI suggestion needs its inspiration source");
+            }
+            Long sourceId = sourceNumber.longValue();
+            Inspiration source = inspirationRepository.findById(sourceId)
+                    .orElseThrow(() -> new IllegalArgumentException("Inspiration source not found"));
+            if (!source.getTrip().getId().equals(tripId)) {
+                throw new IllegalArgumentException("Inspiration belongs to another trip");
+            }
+            if (!Set.of("PENDING", "PROCESSING", "FAILED").contains(source.getProcessingStatus())) {
+                throw new IllegalArgumentException("Inspiration already archived; regenerate suggestions");
+            }
+            sources.put(sourceId, source);
+        }
         List<ItineraryStop> created = new ArrayList<>();
 
         for (Map<String, Object> item : stopsData) {
@@ -573,23 +690,20 @@ public class TripService {
             ItineraryStop stop = ItineraryStop.builder()
                     .trip(trip).dayNumber(dayNumber).orderIndex(nextOrder)
                     .time(time).name(name)
-                    .note(note).source("MANUAL").category(category)
+                    .note(note).source("AI").category(category)
                     .status("PROPOSED").duration(duration).endTime(endTime)
                     .estimatedCostPerPerson(costPerPerson)
                     .latitude(lat).longitude(lng)
-                    .createdBy(user)
+                    .createdBy(user).inspiration(sources.get(((Number) item.get("sourceInspirationId")).longValue()))
                     .build();
             created.add(itineraryStopRepository.save(stop));
         }
 
-        List<Inspiration> toComplete = inspirationRepository.findByTripIdOrderByCreatedAtDesc(tripId).stream()
-                .filter(i -> "PENDING".equals(i.getProcessingStatus()) || "PROCESSING".equals(i.getProcessingStatus()))
-                .toList();
-        for (Inspiration insp : toComplete) {
-            insp.setProcessingStatus("COMPLETE");
-            inspirationRepository.save(insp);
+        // Only archive the sources behind suggestions accepted by the user.
+        for (Inspiration source : sources.values()) {
+            source.setProcessingStatus("USED");
+            inspirationRepository.save(source);
         }
-
         return created;
     }
 
@@ -634,14 +748,9 @@ public class TripService {
 
         List<ItineraryStop> dayStops = itineraryStopRepository.findByTripIdAndDayNumberOrderByOrderIndex(tripId, dayNumber);
 
-        // Remove old AI-generated fills (source=AI, not confirmed) — they'll be regenerated
+        // Keep previous suggestions until the replacement response has been validated.
         List<ItineraryStop> oldAiFills = dayStops.stream()
                 .filter(s -> "AI".equals(s.getSource()) && !"CONFIRMED".equals(s.getStatus())).toList();
-        for (ItineraryStop s : oldAiFills) {
-            voteRepository.deleteByItemId(s.getId());
-            itineraryStopRepository.delete(s);
-        }
-
         // Keep all human picks and confirmed AI stops — tell Gemini about them
         List<ItineraryStop> keepStops = dayStops.stream()
                 .filter(s -> "MANUAL".equals(s.getSource()) || "CONFIRMED".equals(s.getStatus())).toList();
@@ -668,7 +777,7 @@ public class TripService {
         }
 
         if (!geminiService.isAvailable()) {
-            return itineraryStopRepository.findByTripIdAndDayNumberOrderByOrderIndex(tripId, dayNumber);
+            throw new AiServiceException("AI is not configured. Add the provider API key on the server before filling your day.");
         }
 
         try {
@@ -681,6 +790,12 @@ public class TripService {
             if (json != null) {
                 String cleaned = json.replaceAll("^```json\\s*", "").replaceAll("```\\s*$", "").strip();
                 List<Map<String, Object>> items = objectMapper.readValue(cleaned, new TypeReference<>() {});
+                if (!items.isEmpty()) {
+                    for (ItineraryStop previous : oldAiFills) {
+                        voteRepository.deleteByItemId(previous.getId());
+                        itineraryStopRepository.delete(previous);
+                    }
+                }
 
                 for (int i = 0; i < items.size(); i++) {
                     Map<String, Object> item = items.get(i);
@@ -712,10 +827,10 @@ public class TripService {
                     itineraryStopRepository.save(stop);
                 }
             }
-        } catch (GeminiOverloadedException e) {
+        } catch (AiServiceException e) {
             throw e;
         } catch (Exception e) {
-            System.err.println("Gemini fill-day failed: " + e.getMessage());
+            throw new AiServiceException("Could not add the AI suggestions. Please try again.");
         }
 
         return itineraryStopRepository.findByTripIdAndDayNumberOrderByOrderIndex(tripId, dayNumber);
@@ -849,7 +964,7 @@ public class TripService {
                    .replaceAll("\\s{2,}", " ").trim();
     }
 
-    public ItineraryStop updateStop(Long stopId, String time, String name, String note, String category, Integer dayNumber, Integer duration, Double estimatedCostPerPerson) {
+    public ItineraryStop updateStop(Long stopId, String time, String name, String note, String category, Integer dayNumber, Integer duration, Double estimatedCostPerPerson, boolean clearEstimatedCostPerPerson) {
         ItineraryStop stop = itineraryStopRepository.findById(stopId)
                 .orElseThrow(() -> new IllegalArgumentException("Stop not found"));
         if (time != null) stop.setTime(time);
@@ -858,7 +973,7 @@ public class TripService {
         if (category != null) stop.setCategory(category);
         if (dayNumber != null) stop.setDayNumber(dayNumber);
         if (duration != null) stop.setDuration(duration);
-        if (estimatedCostPerPerson != null) stop.setEstimatedCostPerPerson(estimatedCostPerPerson);
+        if (clearEstimatedCostPerPerson || estimatedCostPerPerson != null) stop.setEstimatedCostPerPerson(estimatedCostPerPerson);
 
         String effectiveTime = time != null ? time : stop.getTime();
         Integer effectiveDuration = duration != null ? duration : stop.getDuration();
@@ -885,14 +1000,12 @@ public class TripService {
             throw new IllegalStateException("Only the trip owner can delete a trip");
         }
 
-        notificationRepository.deleteByTripId(tripId);
         chatMessageRepository.deleteByTripId(tripId);
         invitationRepository.deleteAll(invitationRepository.findByTripId(tripId));
         budgetItemRepository.deleteAll(budgetItemRepository.findByTripId(tripId));
         List<Expense> expenses = expenseRepository.findByTripIdOrderByCreatedAtDesc(tripId);
         expenses.forEach(e -> expenseShareRepository.deleteByExpenseId(e.getId()));
         expenseRepository.deleteAll(expenses);
-        voteRepository.deleteByTripId(tripId);
         List<ItineraryStop> stops = itineraryStopRepository.findByTripIdOrderByDayNumberAscOrderIndexAsc(tripId);
         stops.forEach(s -> voteRepository.deleteByItemId(s.getId()));
         itineraryStopRepository.deleteByTripId(tripId);
@@ -903,16 +1016,31 @@ public class TripService {
     }
 
     public Invitation inviteFriend(Long tripId, Long invitedById, String email, String role) {
+        // Invitees need not have a TripDump account yet; they must have a valid email.
+        String address = LoginCodeService.normalize(email);
+        String memberRole = role == null ? "EDITOR" : role.trim().toUpperCase(java.util.Locale.ROOT);
+        if (!"EDITOR".equals(memberRole) && !"VIEWER".equals(memberRole)) {
+            throw new IllegalArgumentException("Choose Editor or Viewer access.");
+        }
         Trip trip = tripRepository.findById(tripId)
                 .orElseThrow(() -> new IllegalArgumentException("Trip not found"));
+        var membership = tripMemberRepository.findByTripIdAndUserId(tripId, invitedById)
+                .orElseThrow(() -> new IllegalStateException("You are not a member of this trip"));
+        if (!"OWNER".equals(membership.getRole())) {
+            throw new IllegalStateException("Only the trip owner can invite members");
+        }
+        if (tripMemberRepository.findByTripId(tripId).stream()
+                .anyMatch(m -> address.equalsIgnoreCase(m.getUser().getEmail()))) {
+            throw new IllegalArgumentException("This person is already a member of the trip.");
+        }
+        if (invitationRepository.findByTripId(tripId).stream()
+                .anyMatch(inv -> "PENDING".equals(inv.getStatus()) && address.equalsIgnoreCase(inv.getEmail()))) {
+            throw new IllegalArgumentException("A pending invitation already exists for this address.");
+        }
         User inviter = userRepository.findById(invitedById)
                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
-
         Invitation inv = Invitation.builder()
-                .trip(trip)
-                .email(email)
-                .role(role != null ? role : "EDITOR")
-                .invitedBy(inviter)
+                .trip(trip).email(address).role(memberRole).invitedBy(inviter)
                 .build();
         return invitationRepository.save(inv);
     }

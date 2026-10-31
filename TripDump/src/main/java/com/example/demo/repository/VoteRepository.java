@@ -18,8 +18,4 @@ public interface VoteRepository extends JpaRepository<Vote, Long> {
     @Modifying
     @Query("DELETE FROM Vote v WHERE v.user.id = :userId AND v.item.id IN (SELECT s.id FROM ItineraryStop s WHERE s.trip.id = :tripId)")
     void deleteByUserIdAndTripId(Long userId, Long tripId);
-
-    @Modifying
-    @Query("DELETE FROM Vote v WHERE v.item.id IN (SELECT s.id FROM ItineraryStop s WHERE s.trip.id = :tripId)")
-    void deleteByTripId(Long tripId);
 }

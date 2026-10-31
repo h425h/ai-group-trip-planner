@@ -34,6 +34,11 @@ public class User {
     @JsonIgnore
     private String verificationToken;
 
+    /** Incremented on password change to revoke previously issued sessions. */
+    @JsonIgnore
+    @Builder.Default
+    private Long sessionVersion = 0L;
+
     @Builder.Default
     @Column(length = 10)
     private String defaultCurrency = "AUD";

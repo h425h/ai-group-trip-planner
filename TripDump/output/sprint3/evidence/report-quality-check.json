@@ -1,0 +1,13 @@
+{
+  "pages": 17,
+  "landscape_pages": 8,
+  "portrait_pages": 9,
+  "bytes": 911473,
+  "sha256": "f0ca75f4623d0676ac5e1f50fd779bfefd2b1a59f6b14ed087279e45aac6b226",
+  "five_members_present": true,
+  "backlog_ids_present": true,
+  "no_replacement_glyph": true,
+  "build_commit_present": true,
+  "all_pages_rendered": true,
+  "visual_review": "All 17 pages rendered; contact sheet and dense text/evidence pages visually inspected; no clipping or overlapping text found."
+}

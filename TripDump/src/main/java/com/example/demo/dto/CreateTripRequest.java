@@ -6,12 +6,12 @@ import java.util.List;
 @Data
 public class CreateTripRequest {
     private String destination;
+    private String destinationId;
     private String country;
     private String dates;
     private String startDate;
     private String endDate;
     private String budget;
-    private String currency;
     private int people;
     private List<LegInput> legs;
 

@@ -1,0 +1,333 @@
+{
+  "verified_at": "2026-10-19T18:15:27.732760+11:00",
+  "timezone": "Australia/Sydney",
+  "command": "JAVA_HOME=<Java 21> bash ./gradlew test bootJar --rerun-tasks",
+  "build_status": "BUILD SUCCESSFUL",
+  "gradle_tasks_executed": 7,
+  "java_version": "21",
+  "gradle_version": "9.7.1",
+  "test_totals": {
+    "tests": 136,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "suite_count": 15,
+  "suites": [
+    {
+      "suite": "com.example.demo.DemoApplicationTests",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": 4.13,
+      "timestamp": "2026-10-19T07:14:39.509Z",
+      "cases": [
+        "contextLoads()"
+      ]
+    },
+    {
+      "suite": "com.example.demo.config.TripAccessInterceptorTest",
+      "tests": 13,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": 0.215,
+      "timestamp": "2026-10-19T07:14:43.641Z",
+      "cases": [
+        "standaloneExpenseDeletionRequiresOwningTripMembership()",
+        "encodedTripIdCannotBypassMembershipCheck()",
+        "expenseWritesRejectViewOnlyMembership()",
+        "expenseEditorCanDeleteTheirTripsExpense()",
+        "crossOriginMutationRejected()",
+        "calendarRequiresMembership()",
+        "replacementCannotUseActivityFromAnotherTrip()",
+        "encodedStandaloneActivityUpdateChecksMembershipAndViewerRole()",
+        "memberCanExportOwnCalendar()",
+        "unauthenticatedRequestsCannotReachProtectedRoutes()",
+        "matrixParameterCannotBypassOwnerCheck()",
+        "invalidMappedIdentifierIsRejectedInsteadOfSkippingAuthorization()",
+        "expenseShareSettlementRequiresOwningTripMembership()"
+      ]
+    },
+    {
+      "suite": "com.example.demo.controller.AuthControllerTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": 0.076,
+      "timestamp": "2026-10-19T07:14:43.856Z",
+      "cases": [
+        "successfulOtpRotatesSessionAndSetsUser()"
+      ]
+    },
+    {
+      "suite": "com.example.demo.controller.FriendshipControllerTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": 0.907,
+      "timestamp": "2026-10-19T07:14:43.939Z",
+      "cases": [
+        "getFriends_shouldReturn401_whenUnauthenticated()",
+        "sendRequest_shouldReturnBadRequest_whenEmailMissing()",
+        "getFriends_shouldReturnData_whenAuthenticated()"
+      ]
+    },
+    {
+      "suite": "com.example.demo.controller.TripHistoryAccessTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": 0.074,
+      "timestamp": "2026-10-19T07:14:44.848Z",
+      "cases": [
+        "editorCanClearTheirOwnTripsHistory()",
+        "malformedTripIdReturnsBadRequest()",
+        "outsiderCannotClearHistoryUsingBodyTripId()",
+        "viewerCannotClearHistory()"
+      ]
+    },
+    {
+      "suite": "com.example.demo.service.CalendarServiceTest",
+      "tests": 8,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": 0.06,
+      "timestamp": "2026-10-19T07:14:44.922Z",
+      "cases": [
+        "exportsStableIdentifiersAndCorrectOvernightDates()",
+        "usesExplicitEndTimeWhenDurationIsMissing()",
+        "requiresRealDatesRatherThanInventingAnExportDate()",
+        "honoursTheYearInLegacyDatesAndHandlesInvalidTimes()",
+        "exportsOnlyTheRequestedScheduledDay()",
+        "rejectsImpossibleLegacyDates()",
+        "doesNotExportBacklogOrDiscardedProposals()",
+        "preservesUnicodeWhileEscapingAndFoldingContent()"
+      ]
+    },
+    {
+      "suite": "com.example.demo.service.CalendarStopEditingTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": 0.003,
+      "timestamp": "2026-10-19T07:14:44.983Z",
+      "cases": [
+        "ordinaryPartialUpdateKeepsAnOmittedCost()",
+        "calendarEditCanMoveAnEventAndRemoveAnOptionalCost()"
+      ]
+    },
+    {
+      "suite": "com.example.demo.service.DestinationServiceTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": 0.019,
+      "timestamp": "2026-10-19T07:14:44.986Z",
+      "cases": [
+        "catalogHasUniqueStableIdsAndAttributedPhotosAndValidVisitDurations()",
+        "catalogSupportsNamedDestinationsAndBilingualAliasesWithoutInventingUnknownCities()"
+      ]
+    },
+    {
+      "suite": "com.example.demo.service.ExpenseServiceTest",
+      "tests": 26,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": 0.109,
+      "timestamp": "2026-10-19T07:14:45.005Z",
+      "cases": [
+        "rejectsPayerOutsideTheTrip()",
+        "rejectsUnknownSplitMemberRatherThanSilentlyChargingEveryone()",
+        "[1] amount = \"0\", currency = \"AUD\"",
+        "[2] amount = \"-1\", currency = \"AUD\"",
+        "[3] amount = \"0.001\", currency = \"AUD\"",
+        "[4] amount = \"100000000\", currency = \"AUD\"",
+        "[5] amount = \"0.5\", currency = \"JPY\"",
+        "deduplicatesSelectedMembers()",
+        "yenSplitsIntoWholeYen()",
+        "rejectsPaymentsToSelfOrMultipleRecipients()",
+        "rejectsAnExplicitEmptySplit()",
+        "unevenSplitPreservesEveryCentAndUsesStableMemberOrder()",
+        "rejectsMixingCurrenciesInOneLedger()",
+        "[1] budget = \"A$2000 pp\", expected = \"AUD\"",
+        "[2] budget = \"$2000 pp\", expected = \"USD\"",
+        "[3] budget = \"\u20ac2000 pp\", expected = \"EUR\"",
+        "[4] budget = \"\u00a32000 pp\", expected = \"GBP\"",
+        "[5] budget = \"\u00a52000 pp\", expected = \"JPY\"",
+        "[6] budget = \"NZ$2000 pp\", expected = \"NZD\"",
+        "[7] budget = \"C$2000 pp\", expected = \"CAD\"",
+        "[8] budget = \"S$2000 pp\", expected = \"SGD\"",
+        "[9] budget = \"\u0e3f2000 pp\", expected = \"THB\"",
+        "[10] budget = \"Rp2000 pp\", expected = \"IDR\"",
+        "[11] budget = \"Budget TBD\", expected = \"AUD\"",
+        "paymentChangesBalancesWithoutIncreasingTripSpending()",
+        "oneCentCanBeSharedWithoutInventingMoney()"
+      ]
+    },
+    {
+      "suite": "com.example.demo.service.FriendshipServiceTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": 0.081,
+      "timestamp": "2026-10-19T07:14:45.114Z",
+      "cases": [
+        "sendRequest_shouldThrowException_whenSenderNotFound()",
+        "sendRequest_shouldThrowException_whenSendingToSelf()",
+        "sendRequest_shouldCreatePendingRequest_whenValid()"
+      ]
+    },
+    {
+      "suite": "com.example.demo.service.LoginCodeServiceTest",
+      "tests": 9,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": 0.053,
+      "timestamp": "2026-10-19T07:14:45.195Z",
+      "cases": [
+        "fiveIncorrectAttemptsInvalidateChallenge()",
+        "failedDeliveryDoesNotCreateUsableChallenge()",
+        "codeIsBoundToEmail()",
+        "rejectsInvalidEmailBeforeSending()",
+        "sameSignupSessionCanKeepChosenPassword()",
+        "immediateResendIsLimited()",
+        "createsNewUserOnlyAfterCorrectCode()",
+        "passwordlessVerificationInvalidatesUnverifiedPassword()",
+        "signsInExistingUserAndConsumesCode()"
+      ]
+    },
+    {
+      "suite": "com.example.demo.service.OpenAiServiceTest",
+      "tests": 14,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": 0.195,
+      "timestamp": "2026-10-19T07:14:45.249Z",
+      "cases": [
+        "refusesCallsWithoutKeyAndDefaultsBlankModel()",
+        "facadeDefaultsToOpenAiAndPreservesExistingJsonContract()",
+        "validatesTimeBeforeActivitiesCanBePersisted()",
+        "rejectsIncompleteResponseEvenWhenItContainsText()",
+        "supportsTravelTipsAndUnknownCoordinates()",
+        "handlesRefusalExplicitly()",
+        "exposesActionableAuthenticationErrorWithoutLeakingProviderBody()",
+        "sendsUploadedImageBytesInsteadOfOnlyCaption()",
+        "rejectsSymlinkOutsideUploadDirectory()",
+        "rejectsImagePathTraversalBeforeNetworkAccess()",
+        "rejectsInvalidImageBytes()",
+        "usesResponsesWithStrictSchemaAndReadsMessageAfterReasoning()",
+        "reportsRateLimitsWithoutReturningFakeActivities()",
+        "rejectsMalformedOrEmptyOutputs()"
+      ]
+    },
+    {
+      "suite": "com.example.demo.service.TripAiFailureTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": 0.504,
+      "timestamp": "2026-10-19T07:14:45.445Z",
+      "cases": [
+        "missingConfigurationLeavesInspirationPending()",
+        "failedInspirationsAreIncludedInNextProcessingAttempt()",
+        "failedDayRegenerationDoesNotDeleteExistingSuggestions()",
+        "providerFailurePreservesInspirationForRetryAndDoesNotReportComplete()"
+      ]
+    },
+    {
+      "suite": "com.example.demo.service.TripDestinationTest",
+      "tests": 33,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": 0.135,
+      "timestamp": "2026-10-19T07:14:45.949Z",
+      "cases": [
+        "typedChineseAliasesAreCanonicalizedOnCreation()",
+        "customDestinationKeepsItsNameAndGetsAnHonestNeutralCover()",
+        "onlyExactCatalogPhotoUrlsReceiveCatalogAttribution()",
+        "editingUnrelatedFieldsPreservesChosenCoverAndAttribution()",
+        "catalogIdControlsCanonicalDestinationAndRealAttributedCover()",
+        "editedChineseAliasesBecomeCanonicalWithoutReplacingCustomTitle()",
+        "changingToCustomCityClearsPreviousPhotoAttribution()",
+        "[1] start = null, end = \"2026-11-12\"",
+        "[2] start = \"2026-11-10\", end = null",
+        "[3] start = \"\", end = \"2026-11-12\"",
+        "[4] start = \"2026-02-30\", end = \"2026-03-02\"",
+        "[5] start = \"2026-11-12\", end = \"2026-11-10\"",
+        "[6] start = \"2026-11-10\", end = \"2027-11-11\"",
+        "[7] start = \"tomorrow\", end = \"next Friday\"",
+        "explicitCatalogCityPhotoFindsMatchingAttributionAcrossTheLibrary()",
+        "[1] people = 1",
+        "[2] people = 100",
+        "customCoverNeverInheritsAnUnrelatedPhotographersAttribution()",
+        "explicitLandmarkCoverCarriesThatLandmarksCreditRatherThanCityCredit()",
+        "changingToAnotherCatalogCityReplacesOldPhotoAndItsAttributionTogether()",
+        "unknownCatalogIdIsRejectedBeforeAnyPersistence()",
+        "[1] start = null, end = \"2026-11-12\"",
+        "[2] start = \"2026-11-10\", end = null",
+        "[3] start = \"\", end = \"2026-11-12\"",
+        "[4] start = \"2026-02-30\", end = \"2026-03-02\"",
+        "[5] start = \"2026-11-12\", end = \"2026-11-10\"",
+        "[6] start = \"2026-11-10\", end = \"2027-11-11\"",
+        "[7] start = \"tomorrow\", end = \"next Friday\"",
+        "editingOnlyOneDateValidatesAgainstTheExistingOtherDate()",
+        "[1] people = -1",
+        "[2] people = 0",
+        "[3] people = 101",
+        "[4] people = 100000"
+      ]
+    },
+    {
+      "suite": "com.example.demo.service.TripExperienceServiceTest",
+      "tests": 13,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "time_seconds": 0.027,
+      "timestamp": "2026-10-19T07:14:46.085Z",
+      "cases": [
+        "entirelyRepeatedRequestDoesNotWrite()",
+        "invalidAndOutOfRangeDaysAreRejected()",
+        "anonymousRequestCannotReadOrWriteTrip()",
+        "unknownAttractionCannotPartiallySaveEarlierValidSelection()",
+        "duplicateIdsAndEmptySelectionsAreRejected()",
+        "outsidersAndViewersCannotAddEvenWhenCallingServiceDirectly()",
+        "primaryCityIsRejectedDuringAnotherCityLeg()",
+        "arbitraryCityDoesNotBelongToTrip()",
+        "invalidStartTimesAreRejected()",
+        "chosenPlacesPersistTogetherWithPhotosCoordinatesAndProposedStatus()",
+        "overflowCannotPartiallySaveEarlierValidSelection()",
+        "missingExactDatesAndReversedDatesAreRejected()",
+        "repeatedSelectionsAreSkippedAndDoNotCreateDuplicateOrConsumeTime()"
+      ]
+    }
+  ],
+  "packaged_jar": {
+    "path": "build/libs/demo-0.0.1-SNAPSHOT.jar",
+    "bytes": 57014686,
+    "sha256": "7932f54756157afca3d3df91c091d2d69e6f2c1c273117abb955e7b660f4cb58"
+  },
+  "build_warnings": [
+    "Two existing JsonNode.textValue() deprecation warnings in TripController weather parsing",
+    "JVM class-data-sharing warning when Mockito instrumentation appends the bootstrap classpath"
+  ],
+  "notes": [
+    "All Gradle tasks were forced to execute; this is not a cached test result.",
+    "Automated service tests use controlled fixtures/mocks; the API scenarios do not call AI or email providers.",
+    "No performance or penetration-test claim is made."
+  ]
+}

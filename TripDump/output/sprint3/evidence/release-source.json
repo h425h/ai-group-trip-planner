@@ -1,0 +1,11 @@
+{
+  "implementation_commit": "c4d8d7413618403d8aca5509a935c7ee2aa94e71",
+  "implementation_tree": "7081bff53e641378e3c46e7e896feab839d2e17e",
+  "baseline_commit": "668be1162c44357d324f834a9d82f2afb485d584",
+  "release_branch": "sprint3",
+  "report_snapshot_date": "2026-10-19",
+  "notes": [
+    "Application source and tests committed separately from the PDF, screenshot and evidence bundle.",
+    "Private environment values, runtime database, uploads, build products and logs are not versioned."
+  ]
+}

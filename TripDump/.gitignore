@@ -42,3 +42,13 @@ server.log
 server.pid
 uploads/
 src/main/resources/application.properties
+.env
+.env.*
+!.env.example
+data/
+*.log
+*.pid
+!src/main/resources/static/data/
+!src/main/resources/static/data/destinations.json
+__pycache__/
+tmp/

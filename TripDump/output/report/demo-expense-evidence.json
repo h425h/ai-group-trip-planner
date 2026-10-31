@@ -1,0 +1,73 @@
+{
+  "created_at": "2026-10-19T16:55:04.680474+11:00",
+  "trip_id": 5,
+  "title": "Sydney, your way.",
+  "dates": [
+    "2026-10-22",
+    "2026-10-24"
+  ],
+  "members": [
+    {
+      "name": "Abdul Ababneh",
+      "role": "OWNER",
+      "userId": 1
+    },
+    {
+      "name": "Sam Lee",
+      "role": "EDITOR",
+      "userId": 2
+    },
+    {
+      "name": "Maya Chen",
+      "role": "EDITOR",
+      "userId": 3
+    }
+  ],
+  "expense": {
+    "category": "Food",
+    "description": "Harbour lunch",
+    "amount": "100.00",
+    "currency": "AUD",
+    "paid_by": "Abdul Ababneh"
+  },
+  "original_shares": [
+    {
+      "name": "Abdul Ababneh",
+      "share": "33.34"
+    },
+    {
+      "name": "Sam Lee",
+      "share": "33.33"
+    },
+    {
+      "name": "Maya Chen",
+      "share": "33.33"
+    }
+  ],
+  "payment": {
+    "from": "Sam",
+    "to": "Abdul",
+    "amount": "33.33",
+    "currency": "AUD"
+  },
+  "spending_total_after_payment": "100.00",
+  "category_totals": {
+    "Food": "100.00"
+  },
+  "balances_after_payment": [
+    {
+      "name": "Abdul Ababneh",
+      "net": "33.33"
+    },
+    {
+      "name": "Sam Lee",
+      "net": "0.00"
+    },
+    {
+      "name": "Maya Chen",
+      "net": "-33.33"
+    }
+  ],
+  "preserved_for_user": true,
+  "scope": "Only exact matched Sydney demo trip5 modified. Local invitation records only; noemail orAI endpoints."
+}

@@ -1,0 +1,80 @@
+TAP version 13
+# Subtest: date parsing rejects impossible dates and preserves leap days
+ok 1 - date parsing rejects impossible dates and preserves leap days
+  ---
+  duration_ms: 3.996417
+  ...
+# Subtest: calendar arithmetic is stable over daylight saving changes and year boundaries
+ok 2 - calendar arithmetic is stable over daylight saving changes and year boundaries
+  ---
+  duration_ms: 0.122417
+  ...
+# Subtest: legacy dates respect explicit years and otherwise use the current calendar year
+ok 3 - legacy dates respect explicit years and otherwise use the current calendar year
+  ---
+  duration_ms: 0.845875
+  ...
+# Subtest: the trip range uses stored exact dates rather than the number of events
+ok 4 - the trip range uses stored exact dates rather than the number of events
+  ---
+  duration_ms: 0.2145
+  ...
+# Subtest: time calculation safely handles invalid AI times and overnight events
+ok 5 - time calculation safely handles invalid AI times and overnight events
+  ---
+  duration_ms: 0.313084
+  ...
+# Subtest: overnight activities appear on both dates, but never after an exact midnight end
+ok 6 - overnight activities appear on both dates, but never after an exact midnight end
+  ---
+  duration_ms: 0.543792
+  ...
+# Subtest: missing and invalid times are unknown rather than silently becoming 09:00
+ok 7 - missing and invalid times are unknown rather than silently becoming 09:00
+  ---
+  duration_ms: 1.624208
+  ...
+# Subtest: exact date range rejects invalid dates and remains stable across DST
+ok 8 - exact date range rejects invalid dates and remains stable across DST
+  ---
+  duration_ms: 0.21475
+  ...
+# Subtest: pulse detects overnight and same-day overlaps but excludes hotels and discarded stops
+ok 9 - pulse detects overnight and same-day overlaps but excludes hotels and discarded stops
+  ---
+  duration_ms: 0.77975
+  ...
+# Subtest: adjacent events do not clash, missing times are flagged, unpriced is not free
+ok 10 - adjacent events do not clash, missing times are flagged, unpriced is not free
+  ---
+  duration_ms: 0.241333
+  ...
+# Subtest: a busy day is detected without treating a hotel stay as 24 hours sightseeing
+ok 11 - a busy day is detected without treating a hotel stay as 24 hours sightseeing
+  ---
+  duration_ms: 0.325875
+  ...
+# Subtest: day preview keeps chosen order, includes explicit buffers and prevents midnight overflow
+ok 12 - day preview keeps chosen order, includes explicit buffers and prevents midnight overflow
+  ---
+  duration_ms: 0.146667
+  ...
+# Subtest: city aliases and itinerary legs constrain discovery and valid planning days
+ok 13 - city aliases and itinerary legs constrain discovery and valid planning days
+  ---
+  duration_ms: 1.480542
+  ...
+# Subtest: same landmark already in plan is disabled but a discarded suggestion can be chosen again
+ok 14 - same landmark already in plan is disabled but a discarded suggestion can be chosen again
+  ---
+  duration_ms: 0.096917
+  ...
+1..14
+# tests 14
+# suites 0
+# pass 14
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 68.393917

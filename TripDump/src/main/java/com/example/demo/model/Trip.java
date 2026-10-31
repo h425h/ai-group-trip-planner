@@ -31,16 +31,22 @@ public class Trip {
     private String budget;
 
     @Builder.Default
-    @Column(length = 3)
-    private String currency = "USD";
-
-    @Builder.Default
     private int groupSize = 1;
 
     @Builder.Default
     private String status = "Planning";
 
+    @Column(length = 2048)
     private String imageUrl;
+
+    @Column(length = 2048)
+    private String coverSourceUrl;
+
+    @Column(columnDefinition = "TEXT")
+    private String coverCredit;
+
+    @Column(length = 512)
+    private String coverLicense;
 
     @Column(columnDefinition = "TEXT")
     private String groupProfile;
@@ -50,8 +56,4 @@ public class Trip {
 
     @Builder.Default
     private LocalDateTime createdAt = LocalDateTime.now();
-
-    public String getEffectiveCurrency() {
-        return (currency != null && !currency.isBlank()) ? currency : "USD";
-    }
 }

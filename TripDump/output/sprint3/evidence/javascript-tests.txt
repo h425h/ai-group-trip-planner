@@ -1,0 +1,22 @@
+✔ date parsing rejects impossible dates and preserves leap days (4.154667ms)
+✔ calendar arithmetic is stable over daylight saving changes and year boundaries (0.123625ms)
+✔ legacy dates respect explicit years and otherwise use the current calendar year (0.605333ms)
+✔ the trip range uses stored exact dates rather than the number of events (0.166459ms)
+✔ time calculation safely handles invalid AI times and overnight events (0.709833ms)
+✔ overnight activities appear on both dates, but never after an exact midnight end (0.615625ms)
+✔ missing and invalid times are unknown rather than silently becoming 09:00 (2.086542ms)
+✔ exact date range rejects invalid dates and remains stable across DST (0.405083ms)
+✔ pulse detects overnight and same-day overlaps but excludes hotels and discarded stops (1.130625ms)
+✔ adjacent events do not clash, missing times are flagged, unpriced is not free (0.154041ms)
+✔ a busy day is detected without treating a hotel stay as 24 hours sightseeing (0.134ms)
+✔ day preview keeps chosen order, includes explicit buffers and prevents midnight overflow (0.144209ms)
+✔ city aliases and itinerary legs constrain discovery and valid planning days (0.681334ms)
+✔ same landmark already in plan is disabled but a discarded suggestion can be chosen again (0.089875ms)
+ℹ tests 14
+ℹ suites 0
+ℹ pass 14
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 89.717291

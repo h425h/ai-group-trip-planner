@@ -1,0 +1,92 @@
+{
+  "date": "2026-10-19",
+  "timezone": "Australia/Sydney",
+  "browser": "Codex in-app browser",
+  "desktop_viewport": [
+    1280,
+    720
+  ],
+  "mobile_viewport": [
+    390,
+    844
+  ],
+  "passed": 14,
+  "failed": 0,
+  "scenarios": [
+    {
+      "name": "演示账号登录",
+      "result": "passed"
+    },
+    {
+      "name": "Travel Atlas 中文搜索悉尼",
+      "result": "passed"
+    },
+    {
+      "name": "国家与城市照片联动选择",
+      "result": "passed"
+    },
+    {
+      "name": "创建带真实封面的三人行程",
+      "result": "passed"
+    },
+    {
+      "name": "两个景点预览并一次加入",
+      "result": "passed"
+    },
+    {
+      "name": "日历修改时间及确认状态",
+      "result": "passed"
+    },
+    {
+      "name": "人为冲突检测与修复后归零",
+      "result": "passed"
+    },
+    {
+      "name": "GPT-6 Sol 真实调用生成两项且审核加入",
+      "result": "passed"
+    },
+    {
+      "name": "地图显示景点坐标",
+      "result": "passed"
+    },
+    {
+      "name": "三人分账与还款显示",
+      "result": "passed"
+    },
+    {
+      "name": "旅行简报预览",
+      "result": "passed"
+    },
+    {
+      "name": "自定义目的地输入",
+      "result": "passed"
+    },
+    {
+      "name": "390px手机布局无横向溢出",
+      "result": "passed"
+    },
+    {
+      "name": "重启后行程持久化",
+      "result": "passed"
+    }
+  ],
+  "ai_status": {
+    "model": "gpt-6-sol",
+    "geminiAvailable": false,
+    "groqAvailable": false,
+    "available": true,
+    "openaiAvailable": true,
+    "provider": "openai"
+  },
+  "demo_trip_id": 5,
+  "final_stop_count": 4,
+  "final_member_count": 3,
+  "visible_console_errors_on_final_page": 0,
+  "mobile_horizontal_overflow": false,
+  "notes": [
+    "Phone custom entry was checked in the form; custom creation was separately verified via API.",
+    "Print preview inspected; no physical print or OS PDF export performed.",
+    "OTP delivery was verified in the prior implementation, not resent in this run.",
+    "192 remote photos passed source-link and HTTP image checks, not a full manual visual audit."
+  ]
+}

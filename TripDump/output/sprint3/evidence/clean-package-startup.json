@@ -1,0 +1,51 @@
+{
+  "checked_at": "2026-10-19T07:22:03.452311+00:00",
+  "scope": "Independent startup of the already-built executable Spring Boot JAR. This is not a fresh-clone or dependency-download test.",
+  "artifact": "build/libs/demo-0.0.1-SNAPSHOT.jar",
+  "artifact_sha256": "7932f54756157afca3d3df91c091d2d69e6f2c1c273117abb955e7b660f4cb58",
+  "java_major": 21,
+  "isolation": {
+    "working_directory": "new empty temporary directory",
+    "environment": "explicit minimal environment; no OpenAI, Resend, Gemini or Groq credentials",
+    "database": "new in-memory H2 database in PostgreSQL mode",
+    "demo_data": true,
+    "bind_address": "127.0.0.1",
+    "port": 18081,
+    "existing_port_8080_process": "not modified"
+  },
+  "checks": [
+    {
+      "check": "Health endpoint",
+      "http_status": 200,
+      "status": "UP",
+      "passed": true
+    },
+    {
+      "check": "Seeded demo password login without external credentials",
+      "http_status": 200,
+      "passed": true
+    },
+    {
+      "check": "Fresh demo trip seeding",
+      "http_status": 200,
+      "count": 3,
+      "cities": [
+        "Adelaide",
+        "Athens",
+        "Tokyo"
+      ],
+      "passed": true
+    },
+    {
+      "check": "Packaged destination catalog",
+      "http_status": 200,
+      "cities": 65,
+      "countries": 32,
+      "attractions": 130,
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "startup_seconds": 4.98,
+  "launched_process_stopped": true
+}

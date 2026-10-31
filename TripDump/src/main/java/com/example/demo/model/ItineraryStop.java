@@ -50,6 +50,12 @@ public class ItineraryStop {
     private Double latitude;
     private Double longitude;
 
+    @Column(length = 2048)
+    private String imageUrl;
+
+    /** Stable catalog identity used to make repeated starter-pack requests idempotent. */
+    private String destinationAttractionId;
+
     @Builder.Default
     private String status = "PROPOSED";
 
@@ -62,6 +68,11 @@ public class ItineraryStop {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "inspiration_id")
     private Inspiration inspiration;
+
+    /** Read-only provenance identifier; the Inspiration entity itself stays excluded from JSON. */
+    public Long getSourceInspirationId() {
+        return inspiration == null ? null : inspiration.getId();
+    }
 
     @Transient
     private int voteCount;

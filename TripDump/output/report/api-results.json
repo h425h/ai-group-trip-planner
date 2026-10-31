@@ -1,0 +1,236 @@
+{
+  "run_id": "QA verification 20261019-165340-ca8dd4",
+  "started_at": "2026-10-19T16:53:40.667908+11:00",
+  "timezone": "Australia/Sydney",
+  "base_url": "http://localhost:8080",
+  "duration_seconds": 0.72,
+  "passed": 19,
+  "failed": 0,
+  "created_trip_ids": [
+    6,
+    7
+  ],
+  "scope": "Local seeded demo sessions; only this run's QA trips mutated; no email or AI endpoints called",
+  "scenarios": [
+    {
+      "scenario": "Unauthenticated API access is denied",
+      "status": "passed",
+      "elapsed_ms": 8,
+      "evidence": {
+        "status": 401,
+        "response": {
+          "error": "Please sign in to continue."
+        }
+      }
+    },
+    {
+      "scenario": "Three independent demo logins",
+      "status": "passed",
+      "elapsed_ms": 303,
+      "evidence": {
+        "independent_sessions": 3,
+        "user_ids": {
+          "owner": 1,
+          "editor": 2,
+          "viewer": 3
+        }
+      }
+    },
+    {
+      "scenario": "Destination catalog and complete photo attribution",
+      "status": "passed",
+      "elapsed_ms": 15,
+      "evidence": {
+        "countries": 32,
+        "cities": 65,
+        "attractions": 130,
+        "attributed_photo_entries": 195
+      }
+    },
+    {
+      "scenario": "Create a trip with its real destination cover",
+      "status": "passed",
+      "elapsed_ms": 24,
+      "evidence": {
+        "trip_id": 6,
+        "city": "Sydney",
+        "cover": "real Sydney photo with attribution"
+      }
+    },
+    {
+      "scenario": "Create a custom place with a neutral cover",
+      "status": "passed",
+      "elapsed_ms": 10,
+      "evidence": {
+        "trip_id": 7,
+        "city": "QA Hidden Valley ca8dd4",
+        "cover": "neutral custom cover"
+      }
+    },
+    {
+      "scenario": "Nonmember cannot read trip or calendar",
+      "status": "passed",
+      "elapsed_ms": 5,
+      "evidence": {
+        "trip": 403,
+        "calendar": 403
+      }
+    },
+    {
+      "scenario": "Local invitation acceptance and role assignment",
+      "status": "passed",
+      "elapsed_ms": 50,
+      "evidence": {
+        "roles": {
+          "1": "OWNER",
+          "2": "EDITOR",
+          "3": "VIEWER"
+        },
+        "wrong_recipient_accept": 403,
+        "delivery": "local invitations only; no email endpoint called"
+      }
+    },
+    {
+      "scenario": "Viewer reads but cannot write; owner settings protected",
+      "status": "passed",
+      "elapsed_ms": 15,
+      "evidence": {
+        "viewer_read": 200,
+        "viewer_add_places": 403,
+        "viewer_add_expense": 403,
+        "editor_change_owner_details": 403
+      }
+    },
+    {
+      "scenario": "Invalid starter pack is atomic",
+      "status": "passed",
+      "elapsed_ms": 36,
+      "evidence": {
+        "invalid_attraction_http": 400,
+        "activities_before": 0,
+        "activities_after": 0
+      }
+    },
+    {
+      "scenario": "Starter pack validates dates, time, and destination",
+      "status": "passed",
+      "elapsed_ms": 25,
+      "evidence": {
+        "out_of_trip_day": 400,
+        "overnight_overflow": 400,
+        "unrelated_city": 400,
+        "added": 0
+      }
+    },
+    {
+      "scenario": "Editor adds two reviewed real-world attractions",
+      "status": "passed",
+      "elapsed_ms": 22,
+      "evidence": {
+        "added": 2,
+        "stops": [
+          {
+            "name": "Sydney Opera House",
+            "time": "09:00",
+            "endTime": "10:30",
+            "day": 1
+          },
+          {
+            "name": "Sydney Harbour Bridge",
+            "time": "11:00",
+            "endTime": "12:30",
+            "day": 1
+          }
+        ]
+      }
+    },
+    {
+      "scenario": "Starter pack retry skips duplicates",
+      "status": "passed",
+      "elapsed_ms": 18,
+      "evidence": {
+        "added": 0,
+        "skipped": 2,
+        "activities_total": 2
+      }
+    },
+    {
+      "scenario": "Viewer cannot edit an existing itinerary event",
+      "status": "passed",
+      "elapsed_ms": 4,
+      "evidence": {
+        "edit_existing_activity": 403
+      }
+    },
+    {
+      "scenario": "Calendar exports exact dates and valid ICS",
+      "status": "passed",
+      "elapsed_ms": 10,
+      "evidence": {
+        "events": 2,
+        "first_start": "2030-10-01 09:00 local",
+        "utf8_line_folding": "valid",
+        "viewer_export": 200
+      }
+    },
+    {
+      "scenario": "100 AUD split three ways preserves every cent",
+      "status": "passed",
+      "elapsed_ms": 30,
+      "evidence": {
+        "amount": "100.00 AUD",
+        "shares_by_member_id": {
+          "1": "33.34",
+          "2": "33.33",
+          "3": "33.33"
+        },
+        "sum_of_shares": "100.00",
+        "net_sum": "0.00"
+      }
+    },
+    {
+      "scenario": "Invalid expense boundaries leave ledger unchanged",
+      "status": "passed",
+      "elapsed_ms": 48,
+      "evidence": {
+        "mixed_currency": 400,
+        "negative_amount": 400,
+        "fraction_of_cent": 400,
+        "nonmember_payer": 400,
+        "unknown_split_member": 400,
+        "empty_split": 400,
+        "payment_to_self": 400,
+        "persisted_expenses": 1,
+        "total": "100.00 AUD"
+      }
+    },
+    {
+      "scenario": "Repayment settles debt without inflating travel spend",
+      "status": "passed",
+      "elapsed_ms": 30,
+      "evidence": {
+        "repayment": "33.33 AUD",
+        "spending_before": "100.00",
+        "spending_after": "100.00",
+        "debtor_net_after": "0.00",
+        "audit_rows": 2
+      }
+    },
+    {
+      "scenario": "Clean up isolated QA trip 7",
+      "status": "passed",
+      "elapsed_ms": 18,
+      "evidence": {
+        "deleted_only_this_runs_trip_id": 7
+      }
+    },
+    {
+      "scenario": "Clean up isolated QA trip 6",
+      "status": "passed",
+      "elapsed_ms": 13,
+      "evidence": {
+        "deleted_only_this_runs_trip_id": 6
+      }
+    }
+  ]
+}

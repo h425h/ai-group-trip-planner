@@ -3,119 +3,182 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>TripDump | Trip Planning Reimagined</title>
-  <link rel="stylesheet" href="style.css?v=33">
+  <title>TripDump — A little planning. A world of possibilities.</title>
+  <meta name="theme-color" content="#183f36">
+  <meta name="description" content="Bring your travel ideas, plans, people and budgets together. Plan your next trip with TripDump.">
+  <link rel="stylesheet" href="style.css?v=20261031-auth">
+  <link rel="stylesheet" href="calendar.css?v=20261019">
+  <link rel="stylesheet" href="destinations.css?v=20261019b">
+  <link rel="stylesheet" href="trip-experience.css?v=20261019b">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;450;500;550;600;650;700&family=DM+Serif+Display:ital@0;1&display=swap">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.min.css">
 </head>
 <body>
 
+  <a class="skip-link" href="#dashboard">Skip to main content</a>
   <!-- Auth Screen -->
-  <section id="auth">
+  <section id="auth" aria-label="Welcome to TripDump">
     <div class="art">
-      <div class="brand"><span class="logo">✦</span><b>TripDump</b></div>
-      <h1>Your group chat is not a trip planner.</h1>
-      <p>Videos, voice notes, screenshots, PDFs and random ideas become one shared trip.</p>
+      <div class="brand"><span class="logo" aria-hidden="true"><svg width="25" height="25" viewBox="0 0 26 26" fill="none"><path d="m4 20 7-15 4 8 7-7-5 15-5-7-8 6Z" fill="currentColor"/></svg></span><b>TripDump<span class="brand-dot">.</span></b></div>
+      <div class="auth-art-content">
+        <h1>A little planning.<br>A world of<br><em>possibilities.</em></h1>
+      </div>
     </div>
     <div class="form">
-      <div class="card">
-        <div id="authMode" class="muted">WELCOME BACK</div>
-        <h2 id="authTitle" style="font-size:32px; margin:10px 0 30px">Ready to plan?</h2>
-        <div id="authError" class="error hidden" style="color:#d85b47; margin-bottom:15px; font-weight:600"></div>
-
-        <input id="signupName" class="hidden" placeholder="Full name">
-        <input id="authEmail" type="email" placeholder="Email address">
-        <input id="authPassword" type="password" placeholder="Password">
-        <input id="authPasswordConfirm" class="hidden" type="password" placeholder="Confirm password">
-        <div id="passwordHint" class="hidden" style="font-size:11px; color:var(--text-muted); margin-top:4px">Min 8 chars, uppercase, lowercase, and a number</div>
-
-        <button id="login" class="btn primary wide" style="margin-top:20px; height:54px">Log in</button>
-        <button id="authToggle" class="btn wide" style="border:0; background:transparent; color:var(--primary); margin-top:15px">New here? Create an account</button>
+      <div class="auth-mobile-brand brand"><span class="logo" aria-hidden="true"><svg width="25" height="25" viewBox="0 0 26 26" fill="none"><path d="m4 20 7-15 4 8 7-7-5 15-5-7-8 6Z" fill="currentColor"/></svg></span><b>TripDump.</b></div>
+      <div id="otpAuthCard" class="card">
+        <div id="otpEntry">
+          <h2>Welcome aboard.</h2>
+          <label for="otpName" class="field-label">Display name (if you're new)</label>
+          <input id="otpName" type="text" autocomplete="name" maxlength="80" placeholder="How should we call you?">
+          <label for="otpEmail" class="field-label">Email address</label>
+          <div class="input-icon"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 6 9 7 9-7"/></svg><input id="otpEmail" type="email" autocomplete="email" placeholder="you@example.com" required></div>
+          <button id="otpRequestBtn" class="btn primary wide auth-primary">Continue with email <svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></button>
+          <p class="auth-help">We'll email you a sign-in code. Your display name is used only if this is a new account.</p>
+        </div>
+        <div id="otpVerifyEntry" class="hidden">
+          <span class="auth-mail-icon"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 6 9 7 9-7"/></svg></span>
+          <h2>Check your inbox.</h2>
+          <p class="auth-description">Enter the sign-in code we sent to<br><strong id="otpEmailDisplay"></strong>.</p>
+          <label for="otpCode" class="field-label">Verification code</label>
+          <input id="otpCode" class="verify-code-input" autocomplete="one-time-code" placeholder="000000" inputmode="numeric" maxlength="6">
+          <button id="otpVerifyBtn" class="btn primary wide auth-primary">Let’s go <svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></button>
+          <button id="otpResendBtn" class="btn btn-text wide">Send a new code</button>
+          <button id="otpBackBtn" class="btn btn-text wide"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m5-5-5 5 5 5"/></svg> Use a different email</button>
+        </div>
+        <div id="otpError" class="error hidden" role="alert"></div>
+        <div class="auth-divider"><span>OR</span></div>
+        <button id="authPasswordToggle" class="btn wide password-toggle">Sign in with a password</button>
       </div>
 
-      <!-- Verification form -->
+      <div id="passwordAuthCard" class="card hidden">
+        <h2 id="authTitle">Sign in</h2>
+        <div id="authError" class="error hidden" role="alert"></div>
+        <input id="signupName" class="hidden" placeholder="Full name" aria-label="Full name" autocomplete="name">
+        <label for="authEmail" class="field-label">Email address</label>
+        <input id="authEmail" type="email" placeholder="you@example.com" autocomplete="email">
+        <label for="authPassword" class="field-label">Password</label>
+        <input id="authPassword" type="password" placeholder="Your password" autocomplete="current-password">
+        <input id="authPasswordConfirm" class="hidden" type="password" placeholder="Confirm password" aria-label="Confirm password" autocomplete="new-password">
+        <button id="forgotPasswordBtn" type="button" class="btn btn-text auth-forgot">Forgot password?</button>
+        <div id="passwordHint" class="hidden auth-help">At least 8 characters, with uppercase, lowercase and a number.</div>
+        <button id="login" class="btn primary wide auth-primary">Log in <svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></button>
+        <button id="authToggle" class="btn btn-text wide">New here? Create an account</button>
+        <div class="auth-divider"><span>OR</span></div>
+        <button id="authOtpToggle" class="btn wide"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 6 9 7 9-7"/></svg> Sign in with an email code</button>
+        <button id="demoAccountBtn" class="btn btn-text wide">Try the demo account <svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></button>
+      </div>
+
       <div id="verifyCard" class="card hidden">
-        <div class="muted">VERIFY EMAIL</div>
-        <h2 style="font-size:32px; margin:10px 0 15px">Check your console</h2>
-        <p class="muted" style="margin-bottom:20px">We sent a 6-character code to <b id="verifyEmailDisplay"></b>. Enter it below.</p>
-        <div id="verifyError" class="error hidden" style="color:#d85b47; margin-bottom:15px; font-weight:600"></div>
-        <input id="verifyCode" class="verify-code-input" placeholder="A1B2C3" maxlength="6">
-        <button id="verifyBtn" class="btn primary wide" style="margin-top:20px; height:54px">Verify email</button>
-        <button id="resendBtn" class="btn wide" style="border:0; background:transparent; color:var(--primary); margin-top:10px">Resend code</button>
-        <button id="backToLogin" class="btn wide" style="border:0; background:transparent; margin-top:5px">Back to login</button>
+        <span class="auth-mail-icon"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 6 9 7 9-7"/></svg></span>
+        <h2>Check your inbox.</h2>
+        <p class="auth-description">We sent a 6-character code to <b id="verifyEmailDisplay"></b>. Enter it below to get started.</p>
+        <div id="verifyError" class="error hidden" role="alert"></div>
+        <label for="verifyCode" class="field-label">Verification code</label>
+        <input id="verifyCode" class="verify-code-input" placeholder="A1B2C3" maxlength="6" autocomplete="one-time-code">
+        <button id="verifyBtn" class="btn primary wide auth-primary">Verify email <svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></button>
+        <button id="resendBtn" class="btn btn-text wide">Resend code</button>
+        <button id="backToLogin" class="btn btn-text wide"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m5-5-5 5 5 5"/></svg> Back to login</button>
+      </div>
+      <div id="resetPasswordCard" class="card hidden">
+        <h2 id="resetTitle">Reset password</h2>
+        <div id="resetError" class="error hidden" role="alert"></div>
+        <div id="resetRequestStep">
+          <p class="auth-description">Enter your email to receive a six-digit reset code.</p>
+          <label for="resetEmail" class="field-label">Email address</label>
+          <input id="resetEmail" type="email" placeholder="you@example.com" autocomplete="email" required>
+          <button id="resetRequestBtn" class="btn primary wide auth-primary">Send reset code</button>
+        </div>
+        <div id="resetConfirmStep" class="hidden">
+          <p class="auth-description" id="resetSentMessage" role="status">If your account exists, check your email for a reset code.</p>
+          <label for="resetCode" class="field-label">Six-digit code</label>
+          <input id="resetCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000">
+          <label for="resetNewPassword" class="field-label">New password</label>
+          <input id="resetNewPassword" type="password" autocomplete="new-password" placeholder="New password">
+          <label for="resetConfirmPassword" class="field-label">Confirm new password</label>
+          <input id="resetConfirmPassword" type="password" autocomplete="new-password" placeholder="Confirm new password">
+          <p class="auth-requirement">At least 8 characters, including uppercase, lowercase, and a number.</p>
+          <button id="resetConfirmBtn" class="btn primary wide auth-primary">Reset password</button>
+          <button id="resetResendBtn" class="btn btn-text wide" type="button">Send a new code</button>
+        </div>
+        <button id="resetBackBtn" class="btn btn-text wide" type="button">Back to sign in</button>
       </div>
     </div>
   </section>
 
-  <!-- Main App -->
+  <!-- Main workspace -->
   <section id="app" class="hidden">
+    <aside class="workspace-sidebar" aria-label="Main navigation">
+      <button class="brand" id="brandHome" aria-label="TripDump home"><span class="logo" aria-hidden="true"><svg width="25" height="25" viewBox="0 0 26 26" fill="none"><path d="m4 20 7-15 4 8 7-7-5 15-5-7-8 6Z" fill="currentColor"/></svg></span><b>TripDump<span class="brand-dot">.</span></b></button>
+      <span class="sidebar-label">YOUR WORKSPACE</span>
+      <nav class="workspace-nav">
+        <button id="navTrips" class="active"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>My trips</span></button>
+        <button id="navExplore"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m16 8-3 5-5 3 3-5 5-3Z"/></svg><span>Travel Atlas</span></button>
+        <button id="navCalendar"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18M8 15h2M14 15h2M8 18h2"/></svg><span>Calendar</span></button>
+        <button id="navFriends"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/><circle cx="9" cy="7" r="4"/></svg><span>Travel friends</span></button>
+      </nav>
+      <button id="navSettings" class="sidebar-settings"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 3-1 3-3 1-2 4 2 3v4l4 3 3-1 3 1 4-3v-4l2-3-2-4-3-1-1-3z"/><circle cx="12" cy="12" r="3"/></svg><span>Account & preferences</span></button>
+    </aside>
+
     <header class="top">
-      <div class="brand" id="brandHome" style="cursor:pointer">
-        <span class="logo">✦</span>
-        <b>TripDump</b>
-      </div>
-      <div style="display:flex; gap:12px; align-items:center">
-        <button id="topNew" class="btn">+ New trip</button>
-        <button id="topFriends" class="notif-bell" title="Friends" style="position:relative">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-          <span id="friendBadge" class="notif-badge hidden">0</span>
+      <div class="header-context"><span class="workspace-label">Workspace</span><span class="breadcrumb-separator">/</span><span id="workspaceBreadcrumb">My trips</span></div>
+      <div class="header-actions">
+        <span id="todayLabel" class="today-label"></span>
+        <button id="topNew" class="btn"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>New trip</span></button>
+        <button id="topFriends" class="notif-bell" title="Travel friends" aria-label="Travel friends">
+          <svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/><circle cx="9" cy="7" r="4"/></svg><span id="friendBadge" class="notif-badge hidden">0</span>
         </button>
         <div class="profile-wrap">
-          <button id="profile" class="profile">AA</button>
+          <button id="profile" class="profile" aria-label="Open account menu" aria-haspopup="true">AA</button>
           <div id="menu" class="menu hidden">
-            <button id="accountBtn">Account Settings</button>
-            <button id="logout" style="color:#d85b47">Log out</button>
+            <button id="accountBtn">Account settings</button>
+            <button id="logout" class="logout-button">Log out</button>
           </div>
         </div>
       </div>
     </header>
 
     <main id="dashboard">
-      <div class="heading">
-        <div>
-          <div class="muted">YOUR TRIPS</div>
-          <h2>Where to next?</h2>
-        </div>
-        <button id="newTrip" class="btn primary">+ Create a trip</button>
+      <div class="heading dashboard-heading">
+        <div><div id="dashboardGreeting" class="dashboard-greeting"></div><h2>Where to next?</h2></div>
+        <button id="newTrip" class="btn primary"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Plan a new trip</button>
       </div>
-      <div id="tripGrid" class="grid"></div>
+      <section class="dashboard-stats" aria-label="Travel at a glance">
+        <div class="stat-card"><span class="stat-icon"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18-6 3V6l6-3 6 3 6-3v15l-6 3-6-3ZM9 3v15M15 6v15"/></svg></span><div><span class="stat-label">Total trips</span><strong id="statTrips">0</strong></div><span class="stat-note">Ideas taking shape</span></div>
+        <div class="stat-card"><span class="stat-icon amber"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18M8 15h2M14 15h2M8 18h2"/></svg></span><div><span class="stat-label">Upcoming adventures</span><strong id="statUpcoming">0</strong></div><span class="stat-note">Something to look forward to</span></div>
+        <div class="stat-card"><span class="stat-icon blue"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><div><span class="stat-label">Days of discovery</span><strong id="statDays">0</strong></div><span class="stat-note">Time well spent</span></div>
+      </section>
+      <div class="trips-section-heading"><div><h3>Your journeys <span id="tripCount" class="count-pill">0</span></h3></div><label class="trip-search" for="tripSearch"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="7.2"/><path d="m16 16 4.5 4.5"/></svg><input id="tripSearch" type="search" placeholder="Find a trip…" aria-label="Search your trips"></label></div>
+      <div id="tripGrid" class="grid" aria-live="polite"></div>
+      <footer class="workspace-footer">A little planning. A world of possibilities.<span>TripDump</span></footer>
     </main>
 
+    <main id="exploreView" class="hidden"></main>
+
     <main id="friendsView" class="hidden">
-      <div class="heading">
-        <div>
-          <div class="muted">YOUR FRIENDS</div>
-          <h2>Friends</h2>
-        </div>
-        <button id="backFromFriends" class="btn">← Back to trips</button>
-      </div>
+      <div class="heading"><div><h2>Your kind of people.</h2></div><button id="backFromFriends" class="btn"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m5-5-5 5 5 5"/></svg> Back to trips</button></div>
       <div id="friendsContent"></div>
     </main>
 
     <main id="tripView" class="hidden">
-      <aside class="side">
-        <button id="back" style="margin-bottom:20px; font-weight:700">← All trips</button>
-        <button class="active" data-tab="inspire">Inspirations</button>
-        <button data-tab="itinerary">Itinerary</button>
-        <button data-tab="map">Map</button>
-        <button data-tab="chat">Chat</button>
-        <button data-tab="friends">Friends</button>
-        <button data-tab="budget">Budget</button>
+      <aside class="side" aria-label="Trip navigation">
+        <button id="back" class="trip-back"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m5-5-5 5 5 5"/></svg><span>All trips</span></button>
+        <button class="active" data-tab="discover"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m16 8-3 5-5 3 3-5 5-3Z"/></svg><span>Discover & plan</span></button>
+        <button data-tab="inspire"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5L12 3ZM20 2v4M18 4h4"/></svg><span>Inspiration</span></button>
+        <button data-tab="itinerary"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="5" r="2"/><circle cx="19" cy="19" r="2"/><path d="M7 5h8a4 4 0 0 1 0 8H9a3 3 0 0 0 0 6h8"/></svg><span>Itinerary</span></button>
+        <button data-tab="calendar"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18M8 15h2M14 15h2M8 18h2"/></svg><span>Calendar</span></button>
+        <button data-tab="map"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18-6 3V6l6-3 6 3 6-3v15l-6 3-6-3ZM9 3v15M15 6v15"/></svg><span>Map</span></button>
+        <button data-tab="chat"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l-2 2V11.5a9.5 9.5 0 1 1 19 0Z"/><path d="M7 10h9M7 14h6"/></svg><span>Chat</span></button>
+        <button data-tab="friends"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/><circle cx="9" cy="7" r="4"/></svg><span>People</span></button>
+        <button data-tab="budget"><svg class="icon " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8H5a2 2 0 0 1 0-4h13v4M3 6v13a2 2 0 0 0 2 2h16V8"/><path d="M21 12h-6v5h6M17 14.5h.01"/></svg><span>Budget</span></button>
       </aside>
-
-      <section style="flex:1">
+      <section class="trip-main">
         <div class="hero" id="heroSection">
-          <div style="position:relative; z-index:2; display:flex; justify-content:space-between; align-items:flex-end; width:100%">
-            <div>
-              <div class="muted" style="color:rgba(255,255,255,0.7)">GROUP TRIP</div>
-              <h2 id="heroTitle"></h2>
-              <p id="heroMeta" style="margin:5px 0 0; opacity:0.8"></p>
-            </div>
-            <button id="editTripBtn" class="btn hidden" style="background:rgba(255,255,255,0.15); border-color:rgba(255,255,255,0.3); color:#fff; backdrop-filter:blur(4px)">Edit trip</button>
-          </div>
+          <a id="heroCredit" class="hero-credit hidden" target="_blank" rel="noopener noreferrer"></a>
+          <div class="hero-content"><div><h2 id="heroTitle"></h2><p id="heroMeta"></p></div><button id="editTripBtn" class="btn hidden">Edit trip</button></div>
         </div>
         <div id="content"></div>
       </section>
@@ -123,10 +186,10 @@
   </section>
 
   <!-- Account Modal -->
-  <div id="accountModal" class="modal-bg hidden">
+  <div id="accountModal" class="modal-bg hidden" role="dialog" aria-modal="true">
     <div class="modal" style="max-height:90vh; overflow-y:auto">
       <div class="muted">ACCOUNT</div>
-      <button id="accountClose" style="position:absolute; top:20px; right:20px; background:transparent; border:0; font-size:24px; color:var(--text-muted); cursor:pointer;">&times;</button>
+      <button id="accountClose" aria-label="Close account settings" style="position:absolute; top:20px; right:20px; background:transparent; border:0; font-size:24px; color:var(--text-muted); cursor:pointer;">&times;</button>
       <h2 style="margin:10px 0">Your details</h2>
       <p class="muted" style="margin-bottom:25px">Update your personal information. Changes save automatically.</p>
 
@@ -141,8 +204,8 @@
         </div>
       </div>
 
-      <label class="muted">Email</label>
-      <input id="accountEmail" type="email" placeholder="Email">
+      <label class="muted" for="accountEmail">Email</label>
+      <input id="accountEmail" type="email" placeholder="Email" readonly aria-describedby="accountEmailHelp"><p id="accountEmailHelp" class="muted" style="font-size:12px;margin-top:0">Your verified sign-in email.</p>
 
       <div id="avatarColorPicker" class="hidden" style="margin-top:8px; margin-bottom:12px">
         <label class="muted" style="font-size:12px; font-weight:600; margin-bottom:6px; display:block">Pick avatar colour</label>
@@ -212,10 +275,11 @@
         <div style="display:flex; justify-content:space-between; align-items:center">
           <div>
             <b style="font-size:14px">AI Provider</b>
-            <p class="muted" style="margin:4px 0 0; font-size:12px" id="aiProviderDesc">Switch between AI models.</p>
+            <p class="muted" style="margin:4px 0 0; font-size:12px" id="aiProviderDesc">Your AI copilot for turning ideas into itineraries.</p>
           </div>
           <div id="aiToggle" style="display:flex; border-radius:10px; overflow:hidden; border:1.5px solid var(--border)">
-            <button id="aiGemini" class="ai-toggle-btn active" data-provider="gemini" style="padding:6px 14px; font-size:12px; font-weight:600; border:0; cursor:pointer; transition:all 0.2s">Gemini</button>
+            <button id="aiOpenai" class="ai-toggle-btn active" data-provider="openai">GPT-6 Sol</button>
+            <button id="aiGemini" class="ai-toggle-btn" data-provider="gemini" style="padding:6px 14px; font-size:12px; font-weight:600; border:0; cursor:pointer; transition:all 0.2s">Gemini</button>
             <button id="aiGroq" class="ai-toggle-btn" data-provider="groq" style="padding:6px 14px; font-size:12px; font-weight:600; border:0; cursor:pointer; transition:all 0.2s">Groq</button>
           </div>
         </div>
@@ -254,7 +318,7 @@
   </div>
 
   <!-- Change Password Modal (step 1: verify current) -->
-  <div id="pwStep1Modal" class="modal-bg hidden">
+  <div id="pwStep1Modal" class="modal-bg hidden" role="dialog" aria-modal="true">
     <div class="modal" style="max-width:400px">
       <h2 style="margin-bottom:8px">Verify your identity</h2>
       <p class="muted" style="margin-bottom:24px">Enter your current password to continue.</p>
@@ -268,7 +332,7 @@
   </div>
 
   <!-- Change Password Modal (step 2: set new) -->
-  <div id="pwStep2Modal" class="modal-bg hidden">
+  <div id="pwStep2Modal" class="modal-bg hidden" role="dialog" aria-modal="true">
     <div class="modal" style="max-width:400px">
       <h2 style="margin-bottom:8px">Set new password</h2>
       <p class="muted" style="margin-bottom:24px">Choose a strong password for your account.</p>
@@ -284,25 +348,25 @@
   </div>
 
   <!-- Create Trip Modal -->
-  <div id="modal" class="modal-bg hidden">
+  <div id="modal" class="modal-bg hidden" role="dialog" aria-modal="true">
     <div class="modal">
       <h2 style="margin-bottom:10px">Create a trip</h2>
       <p class="muted" style="margin-bottom:30px">Set the foundation for your next adventure.</p>
 
-      <label class="muted">Country</label>
+      <label class="muted" for="country">Country</label>
       <input id="country" placeholder="e.g. Australia, Japan">
 
-      <label class="muted">Primary city</label>
+      <label class="muted" for="dest">Primary city</label>
       <input id="dest" placeholder="e.g. Sydney">
 
       <div class="form-row">
         <div class="form-field">
-          <label class="muted">Start date</label>
-          <input id="startDate" type="date" placeholder="Select start date">
+          <label class="muted" for="startDate">Start date</label>
+      <input id="startDate" type="date" placeholder="Select start date">
         </div>
         <div class="form-field">
-          <label class="muted">End date</label>
-          <input id="endDate" type="date" placeholder="Select end date">
+          <label class="muted" for="endDate">End date</label>
+      <input id="endDate" type="date" placeholder="Select end date">
         </div>
       </div>
 
@@ -331,7 +395,7 @@
         <input id="budget" type="number" min="0" step="50" placeholder="0">
       </div>
 
-      <label class="muted">Travellers</label>
+      <label class="muted" for="people">Travellers</label>
       <input id="people" type="number" min="1" value="4" placeholder="Number of travellers">
 
       <div class="modal-actions">
@@ -342,25 +406,25 @@
   </div>
 
   <!-- Edit Trip Modal -->
-  <div id="editTripModal" class="modal-bg hidden">
+  <div id="editTripModal" class="modal-bg hidden" role="dialog" aria-modal="true">
     <div class="modal">
       <h2 style="margin-bottom:10px">Edit trip</h2>
       <p class="muted" style="margin-bottom:30px">Update your trip details.</p>
 
-      <label class="muted">Country</label>
+      <label class="muted" for="editCountry">Country</label>
       <input id="editCountry" placeholder="e.g. Australia, Japan">
 
-      <label class="muted">Primary city</label>
+      <label class="muted" for="editDest">Primary city</label>
       <input id="editDest" placeholder="Destination">
 
       <div class="form-row">
         <div class="form-field">
-          <label class="muted">Start date</label>
-          <input id="editStartDate" type="date" placeholder="Select start date">
+          <label class="muted" for="editStartDate">Start date</label>
+      <input id="editStartDate" type="date" placeholder="Select start date">
         </div>
         <div class="form-field">
-          <label class="muted">End date</label>
-          <input id="editEndDate" type="date" placeholder="Select end date">
+          <label class="muted" for="editEndDate">End date</label>
+      <input id="editEndDate" type="date" placeholder="Select end date">
         </div>
       </div>
 
@@ -410,7 +474,7 @@
   </div>
 
   <!-- Confirm Dialog -->
-  <div id="confirmModal" class="modal-bg hidden">
+  <div id="confirmModal" class="modal-bg hidden" role="dialog" aria-modal="true">
     <div class="modal" style="max-width:420px; text-align:center">
       <div id="confirmIcon" style="font-size:48px; margin-bottom:16px"></div>
       <h2 id="confirmTitle" style="margin-bottom:8px"></h2>
@@ -424,9 +488,9 @@
   </div>
 
   <!-- Settle Up Modal -->
-  <div id="settleModal" class="modal-bg hidden">
+  <div id="settleModal" class="modal-bg hidden" role="dialog" aria-modal="true">
     <div class="modal" style="max-width:400px">
-      <button class="modal-close" onclick="document.getElementById('settleModal').classList.add('hidden')">&times;</button>
+      <button class="modal-close" aria-label="Close dialog" onclick="document.getElementById('settleModal').classList.add('hidden')">&times;</button>
       <h2>Record a Payment</h2>
       <p class="muted">Pay someone back to settle a specific balance.</p>
       
@@ -456,11 +520,14 @@
     </div>
   </div>
 
-  <div id="toast" class="toast hidden"></div>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
-  <script src="app.js?v=46"></script>
+  <script src="calendar.js?v=20261031-clean"></script>
+  <script src="destinations.js?v=20261031-finalsweep"></script>
+  <script src="trip-experience.js?v=20261031-clean"></script>
+  <script src="app.js?v=20261031-finalsweep"></script>
 </body>
 </html>

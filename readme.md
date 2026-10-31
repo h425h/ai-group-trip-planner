@@ -1,333 +1,93 @@
 # TripDump
 
-### ELEC5619 Object-Oriented Application Frameworks
+**ELEC5619 Object-Oriented Application Frameworks · Practical 02, Group 8 · Semester 2, 2026**
 
-**Practical 02 — Group 8 | Semester 2, 2026**
+TripDump is a collaborative travel planner that turns scattered travel ideas into a shared itinerary. Travellers can discover destinations, review AI suggestions, coordinate activities with friends, see their schedule on a calendar and map, and split trip expenses.
 
-TripDump is a collaborative travel planning web application that allows groups of travellers to organise itineraries, make shared decisions, track expenses, and manage travel information in one place.
+## Sprint 3 delivery
 
----
+The repository contains the Sprint 3 implementation, automated tests, local acceptance evidence and demonstration screenshots. See the [Sprint 3 final report](TripDump/output/pdf/TRIPDUMP_SPRINT3.pdf) for the sprint review, team responsibilities and core user journeys.
 
-## Problem Statement
+The main journey is **discover a destination → create a trip → review and schedule activities → collaborate → track expenses → take the plan with you**.
 
-Planning a group trip often requires travellers to coordinate information across multiple tools, such as group chats, spreadsheets, booking websites, notes, and calendars.
+| Area | Delivered functionality |
+| --- | --- |
+| Destination discovery | Searchable Travel Atlas with 32 countries, 65 cities, 130 attractions and 192 distinct attributed photographs; English/Chinese aliases, custom destinations and multi-city suggestions. |
+| Planning | Day-by-day itinerary, reviewed attraction starter packs, duplicate protection, activity status and voting, maps, and Trip Pulse checks for conflicts and incomplete plans. |
+| AI assistance | GPT-6 Sol through the OpenAI Responses API by default; structured text and image suggestions reviewed before adding them to the itinerary. Gemini and Groq remain optional providers. |
+| Collaboration | Trip invitations, member roles, shared discussions, and server-side owner/editor/viewer access checks. |
+| Calendar | Month and agenda views, activity editing, category filters and downloadable `.ics` files. |
+| Expenses | Shared expenses, exact allocation of currency remainder units, member balances and repayments that do not inflate trip spending. |
+| Access and presentation | Password or emailed-code login, responsive interface, real destination covers and a printable private travel brief. |
 
-This makes it difficult for group members to:
+Calendar export is a file download rather than live external synchronisation. Attraction durations and planning buffers are suggestions; booking, live pricing and route-time guarantees are outside the delivered scope. Images are hosted remotely. The application currently runs locally; it is not a production deployment.
 
-* maintain a single up-to-date itinerary;
-* coordinate activities and travel arrangements;
-* make shared decisions;
-* track shared expenses; and
-* convert scattered travel information into structured plans.
+## Run locally
 
-**TripDump aims to solve this problem by providing one shared platform where trip members can collaboratively organise and manage their trip.**
+The Spring Boot application is in [`TripDump/`](TripDump/). Install **Java 21**, then run:
 
----
-
-## Key Requirements
-
-### 1. User Authentication
-
-The system shall allow users to:
-
-* register an account;
-* log in securely; and
-* access trips in which they are members.
-
-### 2. Shared Trip Management
-
-The system shall allow users to:
-
-* create a trip;
-* specify destination and travel dates;
-* invite other users; and
-* manage trip membership.
-
-### 3. Collaborative Itinerary
-
-The system shall allow trip members to collaboratively create and maintain a day-by-day itinerary.
-
-Users shall be able to add travel items including:
-
-* activities;
-* restaurants;
-* accommodation;
-* transport; and
-* other travel arrangements.
-
-Each itinerary item may contain information such as location, date, time, category, description and estimated cost.
-
-### 4. Group Voting
-
-The system shall allow trip members to vote on proposed itinerary items to support collaborative decision-making.
-
-### 5. Shared Expense Tracking
-
-The system shall allow users to:
-
-* record trip expenses;
-* identify who paid;
-* select participating members; and
-* calculate how expenses should be divided between participants.
-
-### 6. Calendar Export
-
-The system shall allow confirmed itinerary information to be exported in a calendar-compatible format for use with external calendar applications.
-
-### 7. AI-Assisted Text Parsing
-
-The system shall allow users to paste unstructured travel information and use an AI-assisted parser to extract suggested fields such as:
-
-* location;
-* date and time;
-* category; and
-* estimated cost.
-
-AI-generated information must be reviewed and confirmed by the user before being added to the itinerary.
-
-For example:
-
-> Dinner at Bennelong, Sydney Opera House, Friday 7:30 PM. Around $120 per person.
-
-The system may extract:
-
-* **Activity:** Dinner at Bennelong
-* **Location:** Sydney Opera House
-* **Time:** Friday, 7:30 PM
-* **Category:** Restaurant
-* **Estimated Cost:** $120 per person
-
----
-
-## Project Scope
-
-The core semester project focuses on building a full-stack collaborative travel planning application.
-
-### Core Scope
-
-* user registration and authentication;
-* shared trip creation and membership;
-* collaborative itinerary management;
-* travel item management;
-* group voting;
-* shared expense tracking and splitting;
-* calendar export;
-* AI-assisted text parsing;
-* persistent database storage; and
-* dynamic web user interface.
-
-### Optional Stretch Goals
-
-The following features are outside the core scope and will only be considered if time permits:
-
-* screenshot or image parsing;
-* automatic itinerary generation;
-* route optimisation;
-* real-time flight integrations;
-* real-time hotel integrations;
-* booking platform integrations; and
-* advanced AI recommendation systems.
-
----
-
-## Proposed Technology Stack
-
-### Backend
-
-* Java
-* Spring Boot
-* Spring Web / REST API
-* Spring Data JPA
-* Spring Security
-
-### Frontend
-
-* Dynamic web frontend
-* REST API communication with the backend
-
-### Database
-
-* Relational database
-* JPA / Hibernate persistence
-
-### AI Integration
-
-* External LLM/API for structured travel-text extraction
-* Human confirmation before AI-generated information is persisted
-
-### Development and Project Management
-
-* Git / GitHub
-* Maven or Gradle
-* JIRA
-* Postman
-* IntelliJ IDEA / VS Code
-
----
-
-## High-Level Architecture
-
-```text
-+---------------------------+
-|        Web Client         |
-|      Dynamic Frontend     |
-+-------------+-------------+
-              |
-              | REST / HTTP
-              v
-+---------------------------+
-|    Spring Boot Backend    |
-|                           |
-|  Controller Layer         |
-|          |                |
-|  Service Layer            |
-|          |                |
-|  Domain / Business Logic  |
-|          |                |
-|  Repository Layer         |
-+------+---------------+----+
-       |               |
-       |               | API
-       v               v
-+-------------+   +------------------+
-| Relational  |   | AI / LLM        |
-| Database    |   | Parsing Service  |
-+-------------+   +------------------+
+```bash
+cd TripDump
+cp .env.example .env
+bash run-local.sh
 ```
 
----
+Open [http://localhost:8080](http://localhost:8080). The first launch downloads Gradle and dependencies. The checked-in Gradle wrapper is used; a separate Gradle installation is unnecessary.
 
-## Initial Domain Model
+The [environment template](TripDump/.env.example) enables sample data. For the seeded demo, choose password login and use `abdul@example.com` / `Demo1234`. Core planning and password login work without external API keys. Add your own OpenAI and Resend settings to the private `.env` file to enable AI and email-code delivery; a verified Resend sender domain is needed for unrestricted recipients.
 
-The main domain entities are expected to include:
+Local data persists in `TripDump/data/tripdump.mv.db`. Environment files, runtime databases, uploads and logs are excluded from Git. Set `DEMO_DATA=false` for a clean installation. See the [development guide](TripDump/readme.md) and [local launcher](TripDump/run-local.sh) for configuration, provider behaviour and PostgreSQL options.
 
-* `User`
-* `Trip`
-* `TripMember`
-* `ItineraryDay`
-* `ItineraryItem`
-* `Vote`
-* `Expense`
-* `ExpenseParticipant`
+## Architecture
 
-The detailed relationships and database schema will be refined during the design and implementation stages.
+| Layer | Implementation |
+| --- | --- |
+| Frontend | HTML, CSS and vanilla JavaScript; browser modules communicate with JSON REST endpoints. |
+| Backend | Java 21, Spring Boot 4.1.1, Spring MVC controllers, service-layer business logic, and Spring Data JPA repositories. |
+| Persistence | Hibernate with persistent H2 by default; PostgreSQL can be configured using environment variables. |
+| Authentication | Server-side `HttpSession`, BCrypt password hashes, email-code challenges and session-ID rotation. Trip membership is enforced by a request interceptor and service checks. |
+| External services | Server-side OpenAI Responses requests and Resend email delivery; Wikimedia-sourced destination metadata and attributed photographs. |
+| Build and verification | Gradle wrapper, JUnit/Spring tests, Node.js tests and local API acceptance scenarios. |
 
----
+Controllers, services, domain entities and repositories separate HTTP handling, business rules and persistence. API credentials remain on the server. Email challenges are held in memory and expire on restart; a multi-instance deployment would need shared challenge and rate-limit storage.
 
-## Example User Flow
+## Verification and evidence
 
-1. A user registers and logs in.
-2. The user creates a trip.
-3. Other travellers are invited to join.
-4. Members collaboratively create itinerary items.
-5. A member may paste unstructured travel information into the AI parser.
-6. TripDump extracts suggested structured fields.
-7. The user reviews and confirms the result.
-8. Members vote on proposed activities.
-9. Shared expenses are recorded and split.
-10. Confirmed itinerary information can be exported to a calendar.
+With Java 21 active, run from `TripDump/`:
 
----
+```bash
+bash ./gradlew test bootJar
+node --test src/test/js/*.test.*
+node --check src/main/resources/static/app.js
+```
 
-## Design Principles
+With the demo-enabled server running, use Python 3 to exercise local API scenarios:
 
-### Object-Oriented Design
+```bash
+python3 scripts/smoke_scenarios.py
+```
 
-The backend will represent key application concepts using clear domain objects with appropriate responsibilities and relationships.
+The API checks use separate demo sessions and remove only the temporary trips they create. Automated tests use mocked external services; the smoke scenarios do not send email or call AI providers.
 
-### Separation of Concerns
+- [Sprint 3 final report](TripDump/output/pdf/TRIPDUMP_SPRINT3.pdf)
+- [English Sprint 3 screenshot gallery](TripDump/output/sprint3/index.html)
+- [Fresh release verification](TripDump/output/sprint3/evidence/verification-summary.json) and [API acceptance evidence](TripDump/output/sprint3/evidence/api-scenarios.json)
+- [Earlier browser acceptance evidence](TripDump/output/report/browser-results.json) and [product experience gallery](TripDump/output/report/index.html)
+- [Destination sources and photo verification](TripDump/docs/destination-library.md)
+- [Earlier project planning](docs/project-planning/README.md)
 
-The system will separate:
+The earlier planning documents are historical records. The Sydney showcase in the screenshots is a local demonstration fixture; a fresh demo database seeds Tokyo, Athens and Adelaide.
 
-* presentation;
-* controller/API logic;
-* business logic;
-* persistence; and
-* external AI services.
+## Team and Sprint 3 responsibilities
 
-### User-Controlled AI
+The table distinguishes confirmed contributions from the delivery and review responsibilities allocated for Sprint 3. An allocated responsibility is not a claim of exclusive historical code authorship or individual Git commits.
 
-AI output is treated as a suggestion rather than authoritative data. Users must confirm extracted information before it is stored.
+| Member | Sprint 3 responsibility | Basis |
+| --- | --- | --- |
+| Guopeng Tan (Tom) | Overall UI/UX redesign, visual destination discovery, responsive user journeys and demonstration presentation. | Confirmed UI/UX contribution. |
+| Harsh Mishra | Unit and integration testing, regression checks and verification of critical user scenarios. | Confirmed testing contribution. |
+| Abdulrahman Ababneh | Application integration review, frontend/API consistency and end-to-end demonstration readiness. | Allocated delivery/review responsibility. |
+| Harry Hehir | Backend review covering authentication, permissions, persistence and service behaviour. | Allocated delivery/review responsibility. |
+| Salma Alhusban | Sprint coordination, requirements traceability, acceptance review and report consolidation. | Allocated delivery/review responsibility. |
 
-### Maintainability
-
-Components should remain modular and loosely coupled so the application can be extended without unnecessary changes to unrelated parts of the system.
-
----
-
-## Project Status
-
-The proposed scope has been discussed with the ELEC5619 teaching team and approved for development.
-
-The team is currently completing **Sprint 0**, including:
-
-* requirements definition;
-* system architecture;
-* domain modelling;
-* database planning;
-* repository setup; and
-* Sprint 0 backlog planning.
-
----
-
-## Team
-
-**ELEC5619 Practical 02 — Group 8**
-
-* Guopeng Tan
-* Salma Alhusban
-* Abdulrahman Ababneh
-
----
-
-## Repository
-
-**GitHub Organisation:**
-`2026S2-Object-Oriented-App-Frameworks`
-
-**Repository:**
-`ELEC5619_Practical02_Group_8`
-
----
-
-## Academic Project
-
-TripDump is developed as an academic project for **ELEC5619 Object-Oriented Application Frameworks** at The University of Sydney.
-
-## Team Roles and Responsibilities
-
-* **Salma**
-* **Harry**
-* **Tom**
-* **Abdulrahman**
-* **Harsh**
-
-•⁠  ⁠*Project Management & JIRA* **(Salma)**
-
-  * Manage Sprint planning and JIRA tasks
-  * Track progress and deadlines
-  * Coordinate team meetings and task allocation
-
-•⁠  ⁠*Backend & REST API* **(Abdulrahman)**
-
-  * Develop Spring Boot backend
-  * Implement business logic and REST APIs
-  * Work on authentication and core backend services
-
-•⁠  ⁠*Frontend & UI* **(Abdulrahman)**
-
-  * Develop the web frontend
-  * Design main pages and user interactions
-  * Connect frontend components to backend APIs
-
-•⁠  ⁠*Database & AI Integration* **(Tom, Abdulrahman)**
-
-  * Design database entities and relationships
-  * Implement JPA/Hibernate persistence
-  * Integrate the AI-assisted text parsing API
-
-•⁠  ⁠*Testing & Documentation* **(Tom)**
-
-  * Prepare and maintain project documentation
-  * Manage GitHub structure and integration
-  * Coordinate testing, bug tracking and quality checks
+TripDump is an academic project at The University of Sydney. The project addresses the coordination overhead of managing group travel across chats, spreadsheets, booking sites, notes and calendars.
