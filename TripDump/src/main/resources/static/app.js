@@ -3244,7 +3244,7 @@ async function renderBudget(c) {
         try {
             await api('/api/trips/' + tripDetail.trip.id + '/toggle-owed', { method: 'POST' });
             await refreshTrip(); renderBudget(c);
-            say(tripDetail.trip.owedCleared ? 'All balances settled' : 'Balances restored');
+            say(tripDetail.trip.owedCleared ? 'Balances hidden (ledger unchanged)' : 'Balances shown');
         } catch (e) { say(e.message); }
     };
 }

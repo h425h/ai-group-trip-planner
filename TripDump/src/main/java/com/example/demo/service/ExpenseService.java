@@ -138,14 +138,6 @@ public class ExpenseService {
         expenseRepository.deleteById(expenseId);
     }
 
-    @Transactional
-    public void settleShare(Long shareId) {
-        ExpenseShare share = expenseShareRepository.findById(shareId)
-                .orElseThrow(() -> new IllegalArgumentException("Share not found"));
-        share.setSettled(true);
-        expenseShareRepository.save(share);
-    }
-
     public Map<String, Object> getBalances(Long tripId) {
         List<Expense> expenses = expenseRepository.findByTripIdOrderByCreatedAtDesc(tripId);
         List<TripMember> members = tripMemberRepository.findByTripId(tripId);

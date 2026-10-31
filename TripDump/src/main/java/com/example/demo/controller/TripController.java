@@ -556,14 +556,17 @@ public class TripController {
         }
     }
 
+    // Legacy endpoint: flipping a share's settled flag never updated the balances.
+    // Do not claim a settlement occurred when no repayment was recorded. The Budget
+    // page uses POST /{id}/expenses with category SETTLEMENT to update the ledger.
     @PostMapping("/expenses/shares/{shareId}/settle")
     public ResponseEntity<?> settleShare(@PathVariable Long shareId, HttpSession session) {
         try {
             getUserId(session);
-            expenseService.settleShare(shareId);
-            return ResponseEntity.ok(Map.of("message", "Settled"));
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+            return ResponseEntity.status(410).body(Map.of("error",
+                    "Mark-as-settled is no longer supported. Use Record a Payment to update balances."));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(401).body(Map.of("error", e.getMessage()));
         }
     }
 
