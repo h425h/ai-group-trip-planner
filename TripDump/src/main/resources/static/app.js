@@ -1794,10 +1794,12 @@ function getTripDayCount() {
 }
 
 function detectConflicts(stops) {
+    // Manual display order is independent of time; compare chronologically for overlap warnings.
+    const chronological = [...stops].filter(s => s.time).sort((a, b) => a.time.localeCompare(b.time));
     const conflicts = [];
-    for (let i = 1; i < stops.length; i++) {
-        const prev = stops[i-1];
-        const curr = stops[i];
+    for (let i = 1; i < chronological.length; i++) {
+        const prev = chronological[i-1];
+        const curr = chronological[i];
         if (prev.endTime && curr.time && curr.time < prev.endTime) {
             conflicts.push({ a: prev, b: curr });
         }
@@ -1823,8 +1825,9 @@ function renderItinerary(c) {
         return totalStartMins < currentDayEndMins && totalEndMins > currentDayStartMins;
     });
 
-    // Sort stops by time
-    stops.sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+    // Persisted manual ordering takes priority; time is still shown and conflicts are flagged.
+    stops.sort((a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0)
+        || a.dayNumber - b.dayNumber || a.id - b.id);
 
     const sel = stops[selectedStopIndex] || stops[0];
 
@@ -2032,9 +2035,14 @@ function renderItinerary(c) {
             ${!isViewer() ? `
             <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">
               <button id="saveEdit" class="btn primary" style="flex:1;padding:10px 16px;font-size:13px">Save changes</button>
-              ${sel.status !== 'CONFIRMED' ? `<button id="confirmItem" class="btn btn-confirm" style="padding:10px 16px;font-size:13px">Confirm</button>` : `<button id="unconfirmItem" class="btn btn-unconfirm" style="padding:10px 16px;font-size:13px">Unconfirm</button>`}
+              ${isOwner() ? (sel.status !== 'CONFIRMED' ? `<button id="confirmItem" class="btn btn-confirm" style="padding:10px 16px;font-size:13px">Confirm</button>` : `<button id="unconfirmItem" class="btn btn-unconfirm" style="padding:10px 16px;font-size:13px">Unconfirm</button>`) : ''}
               <button id="deleteItem" class="btn" style="color:var(--danger);padding:10px 16px;font-size:13px">Delete</button>
             </div>
+            ${sel.dayNumber === currentDay ? `
+            <div style="display:flex;gap:8px;margin-top:8px">
+              <button id="moveStopUp" class="btn" ${stops.filter(s => s.dayNumber === currentDay).findIndex(s => s.id === sel.id) <= 0 ? 'disabled' : ''} style="font-size:12px;flex:1">↑ Move up</button>
+              <button id="moveStopDown" class="btn" ${stops.filter(s => s.dayNumber === currentDay).findIndex(s => s.id === sel.id) >= stops.filter(s => s.dayNumber === currentDay).length - 1 ? 'disabled' : ''} style="font-size:12px;flex:1">↓ Move down</button>
+            </div>` : ''}
             ` : ''}
           </div>
         </div>` : ''}
@@ -2123,6 +2131,24 @@ function renderItinerary(c) {
             await refreshTrip(); renderItinerary(c);
         } catch (e) { say(e.message); }
     });
+    // Manual move up/down, persisted on the server. Only reorders stops starting on this day.
+    for (const [buttonId, direction] of [['moveStopUp', 'up'], ['moveStopDown', 'down']]) {
+        const button = $(buttonId);
+        if (!button || !sel) continue;
+        button.onclick = async () => {
+            try {
+                button.disabled = true;
+                await api('/api/trips/' + tripDetail.trip.id + '/itinerary/' + sel.id + '/move', {
+                    method: 'POST', body: JSON.stringify({direction})
+                });
+                await refreshTrip();
+                selectedStopIndex = Math.max(0, stops.findIndex(stop => stop.id === sel.id)
+                    + (direction === 'up' ? -1 : 1));
+                renderItinerary(c);
+                say('Order updated');
+            } catch (e) { button.disabled = false; say(e.message); }
+        };
+    }
     // Save edit
     if (sel && $('saveEdit')) {
         $('saveEdit').onclick = async () => {
@@ -3033,10 +3059,20 @@ async function renderBudget(c) {
               </select>
               <input id="expDesc" placeholder="Description (optional)" style="margin:0; flex:1">
             </div>
-            <label class="muted" style="font-size:12px;font-weight:600;display:block;margin:8px 0 4px">Split among</label>
+            <label class="muted" for="expSplitMode" style="font-size:12px;font-weight:600;display:block;margin:8px 0 4px">Split method</label>
+            <select id="expSplitMode" style="padding:10px;border:1.5px solid var(--border);border-radius:10px;width:100%;margin:0">
+              <option value="equal">Equal split</option>
+              <option value="custom">Custom amounts</option>
+            </select>
+            <label class="muted" id="splitAmongLabel" style="font-size:12px;font-weight:600;display:block;margin:8px 0 4px">Split among</label>
             <div class="split-selector" id="splitSelector">
               <button class="split-chip active" data-uid="all">Everyone</button>
               ${members.map(m => `<button class="split-chip active" data-uid="${m.userId}">${m.name.split(' ')[0]}</button>`).join('')}
+            </div>
+            <div id="customSplitInputs" style="display:none;flex-direction:column;gap:7px;margin-top:8px">
+              <span class="muted" style="font-size:12px">Enter each person's exact share (${escapeHtml(ledgerCurrency)}); leave 0 to exclude.</span>
+              ${members.map(m => `<label style="display:flex;align-items:center;gap:8px;font-size:13px;justify-content:space-between"><span>${escapeHtml(m.name)}</span><input class="custom-share-amount" type="number" min="0" step="${ledgerCurrency === 'JPY' ? '1' : '0.01'}" value="0" data-uid="${m.userId}" style="margin:0;width:140px" aria-label="Share for ${escapeHtml(m.name)}"></label>`).join('')}
+              <span id="customSplitTotal" class="muted" style="font-size:12px"></span>
             </div>
             <button id="addExpense" class="btn primary wide">Add expense</button>
           </div>
@@ -3070,6 +3106,23 @@ async function renderBudget(c) {
         </div>
       </div>
     </div>`;
+
+    // Custom split uses the same form without modifying Tom's existing equal-split controls.
+    const updateCustomSplitTotal = () => {
+        const values = [...document.querySelectorAll('#customSplitInputs .custom-share-amount')];
+        const total = values.reduce((sum, el) => sum + (Number(el.value) || 0), 0);
+        const output = $('customSplitTotal');
+        if (output) output.textContent = `Allocated: ${money(total)} of ${money(Number($('expAmt')?.value) || 0)}`;
+    };
+    if ($('expSplitMode')) $('expSplitMode').onchange = () => {
+        const custom = $('expSplitMode').value === 'custom';
+        $('splitSelector').style.display = custom ? 'none' : '';
+        $('splitAmongLabel').style.display = custom ? 'none' : '';
+        $('customSplitInputs').style.display = custom ? 'flex' : 'none';
+        updateCustomSplitTotal();
+    };
+    document.querySelectorAll('#customSplitInputs .custom-share-amount').forEach(input => input.oninput = updateCustomSplitTotal);
+    if ($('expAmt')) $('expAmt').addEventListener('input', updateCustomSplitTotal);
 
     // Split selector chip logic
     const splitSelector = $('splitSelector');
@@ -3110,7 +3163,23 @@ async function renderBudget(c) {
             description: $('expDesc').value,
             currency: ledgerCurrency
         };
-        if (splitAmong) body.splitAmong = splitAmong;
+        if ($('expSplitMode')?.value === 'custom') {
+            const entries = [...document.querySelectorAll('#customSplitInputs .custom-share-amount')];
+            if (entries.some(el => el.value === '' || !Number.isFinite(Number(el.value)) || Number(el.value) < 0))
+                return say('Enter valid custom share amounts.');
+            const scale = ledgerCurrency === 'JPY' ? 1 : 100;
+            const inMinorUnits = value => Math.round(Number(value) * scale);
+            const validScale = value => Math.abs(Number(value) * scale - inMinorUnits(value)) < 1e-7;
+            if (!validScale(amt) || entries.some(el => !validScale(el.value)))
+                return say('Share amounts must use the correct currency precision.');
+            const allocated = entries.reduce((total, el) => total + inMinorUnits(el.value), 0);
+            if (allocated !== inMinorUnits(amt)) return say('Custom shares must add up to the expense total.');
+            body.customShares = entries.filter(el => Number(el.value) > 0).map(el => ({
+                userId: Number(el.dataset.uid), amount: el.value
+            }));
+        } else if (splitAmong) {
+            body.splitAmong = splitAmong;
+        }
 
         try {
             await api('/api/trips/' + tripDetail.trip.id + '/expenses', {

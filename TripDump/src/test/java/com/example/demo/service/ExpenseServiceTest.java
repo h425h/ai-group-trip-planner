@@ -1,5 +1,6 @@
 package com.example.demo.service;
 
+import com.example.demo.dto.CustomShareInput;
 import com.example.demo.model.Expense;
 import com.example.demo.model.ExpenseShare;
 import com.example.demo.model.Trip;
@@ -151,6 +152,49 @@ class ExpenseServiceTest {
     void emptyLedgerUsesTripBudgetCurrency(String budget, String expected) {
         trip.setBudget(budget);
         assertEquals(expected, service.getBalances(7L).get("currency"));
+    }
+
+    @Test
+    void customSharesPersistExactAmountsWithoutChangingEqualSplitBehaviour() {
+        when(expenses.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        service.addExpense(7L, 1L, new BigDecimal("70.00"), "AUD", "Food", "Dinner", null,
+                List.of(new CustomShareInput(3L, new BigDecimal("55.50")),
+                        new CustomShareInput(1L, new BigDecimal("14.50"))));
+        ArgumentCaptor<ExpenseShare> captured = ArgumentCaptor.forClass(ExpenseShare.class);
+        verify(shares, times(2)).save(captured.capture());
+        assertEquals(List.of(1L, 3L), captured.getAllValues().stream().map(share -> share.getUser().getId()).toList());
+        assertEquals(List.of(new BigDecimal("14.50"), new BigDecimal("55.50")),
+                captured.getAllValues().stream().map(ExpenseShare::getAmount).toList());
+    }
+
+    @Test
+    void invalidCustomSharesNeverCreateExpenses() {
+        var cases = List.of(
+                List.of(new CustomShareInput(1L, new BigDecimal("20.00"))), // does not sum to 30
+                List.of(new CustomShareInput(1L, new BigDecimal("15.00")),
+                        new CustomShareInput(1L, new BigDecimal("15.00"))), // duplicate
+                List.of(new CustomShareInput(99L, new BigDecimal("30.00"))), // non-member
+                List.of(new CustomShareInput(1L, new BigDecimal("0.00")),
+                        new CustomShareInput(2L, new BigDecimal("30.00"))), // zero
+                List.of(new CustomShareInput(2L, new BigDecimal("30.001"))) // fraction of cent
+        );
+        for (var custom : cases) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> service.addExpense(7L, 1L, new BigDecimal("30.00"), "AUD", "Food", null, null, custom));
+        }
+        assertThrows(IllegalArgumentException.class,
+                () -> service.addExpense(7L, 1L, new BigDecimal("30.00"), "AUD", "Food", null,
+                        List.of(1L), List.of(new CustomShareInput(1L, new BigDecimal("30.00")))));
+        verify(expenses, never()).save(any());
+    }
+
+    @Test
+    void customSplitRespectsCurrenciesWithoutFractionalMinorUnits() {
+        assertThrows(IllegalArgumentException.class,
+                () -> service.addExpense(7L, 1L, new BigDecimal("30"), "JPY", "Food", null, null,
+                        List.of(new CustomShareInput(1L, new BigDecimal("10.50")),
+                                new CustomShareInput(2L, new BigDecimal("19.50")))));
+        verify(expenses, never()).save(any());
     }
 
     private TripMember member(User user) { return TripMember.builder().trip(trip).user(user).build(); }

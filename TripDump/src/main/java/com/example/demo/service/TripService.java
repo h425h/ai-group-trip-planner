@@ -285,12 +285,50 @@ public class TripService {
     }
 
     @Transactional
-    public ItineraryStop setItemStatus(Long stopId, String status) {
+    public ItineraryStop setItemStatus(Long stopId, String status, Long callerId) {
         ItineraryStop stop = itineraryStopRepository.findById(stopId)
                 .orElseThrow(() -> new IllegalArgumentException("Item not found"));
-
+        TripMember member = tripMemberRepository.findByTripIdAndUserId(stop.getTrip().getId(), callerId)
+                .orElseThrow(() -> new IllegalStateException("Not a member of this trip"));
+        if (!"OWNER".equals(member.getRole())) {
+            throw new IllegalStateException("Only the trip owner can confirm or reject activities");
+        }
+        if (status == null || !Set.of("PROPOSED", "CONFIRMED", "DISCARDED").contains(status)) {
+            throw new IllegalArgumentException("Invalid activity status");
+        }
         stop.setStatus(status);
         return itineraryStopRepository.save(stop);
+    }
+
+    @Transactional
+    public List<ItineraryStop> moveStop(Long tripId, Long stopId, String direction, Long callerId) {
+        TripMember member = tripMemberRepository.findByTripIdAndUserId(tripId, callerId)
+                .orElseThrow(() -> new IllegalStateException("Not a member of this trip"));
+        if ("VIEWER".equals(member.getRole())) {
+            throw new IllegalStateException("Viewers cannot reorder activities");
+        }
+        if (!"up".equals(direction) && !"down".equals(direction)) {
+            throw new IllegalArgumentException("Direction must be up or down");
+        }
+        ItineraryStop selected = itineraryStopRepository.findById(stopId)
+                .orElseThrow(() -> new IllegalArgumentException("Activity not found"));
+        if (!selected.getTrip().getId().equals(tripId)) {
+            throw new IllegalArgumentException("Activity does not belong to this trip");
+        }
+        List<ItineraryStop> dayStops = new ArrayList<>(
+                itineraryStopRepository.findByTripIdAndDayNumberOrderByOrderIndex(tripId, selected.getDayNumber()));
+        dayStops.sort(Comparator.comparingInt(ItineraryStop::getOrderIndex).thenComparing(ItineraryStop::getId));
+        int index = -1;
+        for (int i = 0; i < dayStops.size(); i++) {
+            if (dayStops.get(i).getId().equals(stopId)) { index = i; break; }
+        }
+        if (index < 0) throw new IllegalArgumentException("Activity not found on this day");
+        int target = index + ("up".equals(direction) ? -1 : 1);
+        if (target < 0 || target >= dayStops.size()) return dayStops;
+        Collections.swap(dayStops, index, target);
+        // Renumber to normalise legacy duplicates/gaps and persist the complete day order.
+        for (int i = 0; i < dayStops.size(); i++) dayStops.get(i).setOrderIndex(i);
+        return itineraryStopRepository.saveAll(dayStops);
     }
 
     @Transactional

@@ -1,6 +1,7 @@
 package com.example.demo.service;
 
 import com.example.demo.model.*;
+import com.example.demo.dto.CustomShareInput;
 import com.example.demo.repository.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -22,6 +23,16 @@ public class ExpenseService {
 
     @Transactional
     public Expense addExpense(Long tripId, Long paidById, BigDecimal amount, String currency, String category, String description, List<Long> splitAmong) {
+        return addExpense(tripId, paidById, amount, currency, category, description, splitAmong, null);
+    }
+
+    @Transactional
+    public Expense addExpense(Long tripId, Long paidById, BigDecimal amount, String currency, String category,
+                              String description, List<Long> splitAmong, List<CustomShareInput> customShares) {
+        // An explicit custom split and the existing equal-split selector are mutually exclusive.
+        if (customShares != null && (customShares.isEmpty() || splitAmong != null)) {
+            throw new IllegalArgumentException("Provide custom shares or selected members, not both");
+        }
         Trip trip = tripRepository.findById(tripId)
                 .orElseThrow(() -> new IllegalArgumentException("Trip not found"));
         List<TripMember> members = tripMemberRepository.findByTripId(tripId);
@@ -39,6 +50,7 @@ public class ExpenseService {
         if (category == null || category.isBlank()) throw new IllegalArgumentException("Choose an expense category");
         String cleanCategory = category.trim();
         if (isSettlement(cleanCategory)) {
+            if (customShares != null) throw new IllegalArgumentException("Record repayments using a single recipient, not custom shares");
             cleanCategory = "SETTLEMENT";
             if (splitMembers.size() != 1 || splitMembers.getFirst().getUser().getId().equals(paidById)) {
                 throw new IllegalArgumentException("A payment must have one recipient other than its payer");
@@ -62,9 +74,48 @@ public class ExpenseService {
             throw new IllegalArgumentException("Amount must use at most " + minorDigits + " decimal places for " + cleanCurrency);
         }
 
+        // Validate custom shares *before* saving the expense, so invalid input never creates a ledger entry.
+        Map<Long, BigDecimal> validatedShares = null;
+        if (customShares != null) {
+            validatedShares = new LinkedHashMap<>();
+            BigDecimal sum = BigDecimal.ZERO;
+            for (CustomShareInput share : customShares) {
+                if (share == null || share.userId() == null || !memberIds.contains(share.userId())) {
+                    throw new IllegalArgumentException("Custom shares must reference trip members");
+                }
+                if (validatedShares.containsKey(share.userId())) {
+                    throw new IllegalArgumentException("The same member cannot appear twice in custom shares");
+                }
+                if (share.amount() == null || share.amount().signum() <= 0) {
+                    throw new IllegalArgumentException("Custom share amounts must be positive");
+                }
+                BigDecimal normalized;
+                try {
+                    normalized = share.amount().setScale(minorDigits, RoundingMode.UNNECESSARY).setScale(2);
+                } catch (ArithmeticException error) {
+                    throw new IllegalArgumentException("Custom shares must use at most " + minorDigits + " decimal places for " + cleanCurrency);
+                }
+                validatedShares.put(share.userId(), normalized);
+                sum = sum.add(normalized);
+            }
+            if (sum.compareTo(amount) != 0) {
+                throw new IllegalArgumentException("Custom shares must add up exactly to the expense amount");
+            }
+        }
+
         Expense expense = expenseRepository.save(Expense.builder()
                 .trip(trip).paidBy(paidBy).amount(amount).currency(cleanCurrency)
                 .category(cleanCategory).description(description).build());
+
+        if (validatedShares != null) {
+            Map<Long, BigDecimal> sharesByUserId = validatedShares;
+            members.stream().filter(member -> sharesByUserId.containsKey(member.getUser().getId()))
+                    .sorted(Comparator.comparing(member -> member.getUser().getId()))
+                    .forEach(member -> expenseShareRepository.save(ExpenseShare.builder()
+                            .expense(expense).user(member.getUser())
+                            .amount(sharesByUserId.get(member.getUser().getId())).settled(false).build()));
+            return expense;
+        }
 
         // Allocate indivisible minor units in stable member order; the shares always sum to the expense.
         long units = amount.movePointRight(minorDigits).longValueExact();

@@ -303,11 +303,25 @@ public class TripController {
     }
 
     @PutMapping("/itinerary/{stopId}/status")
-    public ResponseEntity<?> setItemStatus(@PathVariable Long stopId, @RequestBody Map<String, String> body) {
+    public ResponseEntity<?> setItemStatus(@PathVariable Long stopId, @RequestBody Map<String, String> body, HttpSession session) {
         try {
-            return ResponseEntity.ok(tripService.setItemStatus(stopId, body.get("status")));
+            return ResponseEntity.ok(tripService.setItemStatus(stopId, body.get("status"), getUserId(session)));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(403).body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PostMapping("/{id}/itinerary/{stopId}/move")
+    public ResponseEntity<?> moveStop(@PathVariable Long id, @PathVariable Long stopId,
+            @RequestBody Map<String, String> body, HttpSession session) {
+        try {
+            return ResponseEntity.ok(tripService.moveStop(id, stopId, body.get("direction"), getUserId(session)));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(403).body(Map.of("error", e.getMessage()));
         }
     }
 
@@ -508,9 +522,23 @@ public class TripController {
             } else if (splitObj instanceof String s && !s.isBlank()) {
                 splitAmong = Arrays.stream(s.split(",")).map(String::trim).map(Long::parseLong).toList();
             }
+            List<CustomShareInput> customShares = null;
+            if (body.containsKey("customShares")) {
+                if (!(body.get("customShares") instanceof List<?> rawShares)) {
+                    throw new IllegalArgumentException("customShares must be a list");
+                }
+                customShares = new ArrayList<>();
+                for (Object value : rawShares) {
+                    if (!(value instanceof Map<?, ?> entry) || entry.get("userId") == null || entry.get("amount") == null) {
+                        throw new IllegalArgumentException("Each custom share needs a userId and amount");
+                    }
+                    customShares.add(new CustomShareInput(Long.valueOf(entry.get("userId").toString()),
+                            new BigDecimal(entry.get("amount").toString())));
+                }
+            }
             Expense e = expenseService.addExpense(id, Long.parseLong(body.get("paidById").toString()),
                     new BigDecimal(body.get("amount").toString()), (String) body.get("currency"),
-                    (String) body.get("category"), (String) body.get("description"), splitAmong);
+                    (String) body.get("category"), (String) body.get("description"), splitAmong, customShares);
             return ResponseEntity.ok(e);
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
