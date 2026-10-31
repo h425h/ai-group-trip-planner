@@ -77,6 +77,7 @@ public class PasswordResetService {
         User user = users.findByEmailIgnoreCase(normalized)
                 .orElseThrow(() -> new IllegalArgumentException("Invalid or expired code. Request a new one."));
         user.setPassword(passwords.encode(newPassword));
+        user.setSessionVersion((user.getSessionVersion() == null ? 0L : user.getSessionVersion()) + 1);
         user.setEmailVerified(true); // The code proves ownership of this address.
         users.save(user);
         challenges.remove(normalized); // Single-use.

@@ -1,9 +1,11 @@
 package com.example.demo.controller;
 
 import com.example.demo.dto.*;
+import com.example.demo.config.CsrfTokenService;
 import com.example.demo.model.User;
 import com.example.demo.service.AuthService;
 import com.example.demo.service.LoginCodeService;
+import com.example.demo.service.LoginAttemptLimiter;
 import com.example.demo.service.PasswordResetService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -19,12 +21,17 @@ public class AuthController {
     private final AuthService authService;
     private final LoginCodeService loginCodes;
     private final PasswordResetService passwordResets;
+    private final CsrfTokenService csrfTokens;
+    private final LoginAttemptLimiter loginAttempts;
 
     private ResponseEntity<User> signedIn(User user, HttpServletRequest request) {
         request.getSession();
         request.changeSessionId();
-        request.getSession().setAttribute("userId", user.getId());
-        return ResponseEntity.ok(user);
+        HttpSession session = request.getSession();
+        session.setAttribute("userId", user.getId());
+        session.setAttribute("sessionVersion", user.getSessionVersion() == null ? 0L : user.getSessionVersion());
+        // Rotate the CSRF token at authentication, including for email-code logins.
+        return ResponseEntity.ok().header("X-CSRF-Token", csrfTokens.rotate(session)).body(user);
     }
 
     @PostMapping("/code/request")
@@ -74,8 +81,13 @@ public class AuthController {
 
     @PostMapping("/login")
     public ResponseEntity<?> login(@RequestBody LoginRequest body, HttpServletRequest request) {
-        try { return signedIn(authService.login(body), request); }
-        catch (IllegalArgumentException e) {
+        loginAttempts.check(body.getEmail(), request.getRemoteAddr());
+        try {
+            User user = authService.login(body);
+            loginAttempts.succeeded(body.getEmail());
+            return signedIn(user, request);
+        } catch (IllegalArgumentException e) {
+            loginAttempts.failed(body.getEmail(), request.getRemoteAddr());
             if (e.getMessage().contains("verify your email"))
                 return ResponseEntity.status(403).body(Map.of("error", e.getMessage(), "needsVerification", true, "email", body.getEmail()));
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));

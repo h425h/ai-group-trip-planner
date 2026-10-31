@@ -81,6 +81,7 @@ public class AuthService {
             }
             validatePassword(request.getPassword());
             user.setPassword(passwordEncoder.encode(request.getPassword()));
+            user.setSessionVersion((user.getSessionVersion() == null ? 0L : user.getSessionVersion()) + 1);
         }
         if (request.getDefaultCurrency() != null) {
             user.setDefaultCurrency(request.getDefaultCurrency());

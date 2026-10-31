@@ -1,6 +1,9 @@
 package com.example.demo.controller;
 
 import com.example.demo.service.FriendshipService;
+import com.example.demo.repository.UserRepository;
+import com.example.demo.model.User;
+import com.example.demo.config.CsrfTokenService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -29,6 +32,12 @@ class FriendshipControllerTest {
     @MockitoBean
     private FriendshipService friendshipService;
 
+    @MockitoBean
+    private UserRepository users;
+
+    @Autowired
+    private CsrfTokenService csrfTokens;
+
     @Test
     void getFriends_shouldReturn401_whenUnauthenticated() throws Exception {
         mockMvc.perform(get("/api/friends"))
@@ -40,6 +49,8 @@ class FriendshipControllerTest {
     void getFriends_shouldReturnData_whenAuthenticated() throws Exception {
         MockHttpSession session = new MockHttpSession();
         session.setAttribute("userId", 1L);
+        session.setAttribute("sessionVersion", 0L);
+        when(users.findById(1L)).thenReturn(java.util.Optional.of(User.builder().id(1L).sessionVersion(0L).build()));
 
         when(friendshipService.getFriends(1L)).thenReturn(List.of(Map.of("name", "Sam Lee")));
         when(friendshipService.getPendingReceived(1L)).thenReturn(List.of());
@@ -54,9 +65,12 @@ class FriendshipControllerTest {
     void sendRequest_shouldReturnBadRequest_whenEmailMissing() throws Exception {
         MockHttpSession session = new MockHttpSession();
         session.setAttribute("userId", 1L);
+        session.setAttribute("sessionVersion", 0L);
+        when(users.findById(1L)).thenReturn(java.util.Optional.of(User.builder().id(1L).sessionVersion(0L).build()));
 
         mockMvc.perform(post("/api/friends/request")
                         .session(session)
+                        .header("X-CSRF-Token", csrfTokens.token(session))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"\"}"))
                 .andExpect(status().isBadRequest())

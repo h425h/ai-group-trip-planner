@@ -43,6 +43,7 @@ class PasswordResetServiceTest {
         String code = requestAndCaptureCode();
         service.resetPassword("test@example.com", code, "Changed123");
         assertTrue(encoder.matches("Changed123", user.getPassword()));
+        assertEquals(1L, user.getSessionVersion()); // Existing sessions must be revoked.
         verify(users).save(user);
         assertThrows(IllegalArgumentException.class,
                 () -> service.resetPassword("test@example.com", code, "OtherPass123"));

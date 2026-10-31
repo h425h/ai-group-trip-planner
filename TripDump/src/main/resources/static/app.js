@@ -35,15 +35,47 @@ function say(m) {
     toastTimer = setTimeout(() => t.classList.add('hidden'), 2500);
 }
 
+let csrfToken = null;
+let csrfPromise = null;
+async function getCsrfToken() {
+    if (csrfToken) return csrfToken;
+    if (!csrfPromise) {
+        csrfPromise = fetch('/api/auth/csrf', { credentials: 'same-origin', cache: 'no-store' })
+            .then(async response => {
+                if (!response.ok) throw new Error('Unable to initialise session security. Reload TripDump.');
+                const data = await response.json();
+                if (!data.token) throw new Error('Session security token unavailable.');
+                csrfToken = data.token;
+                return csrfToken;
+            })
+            .finally(() => { csrfPromise = null; });
+    }
+    return csrfPromise;
+}
+
 async function api(url, opts = {}) {
-    const res = await fetch(url, {
-        ...opts,
-        headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) }
-    });
+    const method = (opts.method || 'GET').toUpperCase();
+    const unsafe = !['GET', 'HEAD', 'OPTIONS'].includes(method);
+    const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
+    if (unsafe) headers['X-CSRF-Token'] = await getCsrfToken();
+    const res = await fetch(url, { ...opts, credentials: 'same-origin', headers });
+    // Login rotates the token to prevent an unauthenticated session's token being reused.
+    const rotated = res.headers.get('X-CSRF-Token');
+    if (rotated) csrfToken = rotated;
+    if (res.ok && url === '/api/auth/logout') csrfToken = null;
     if (url.includes('/calendar') && res.ok) return res;
     const data = await res.json().catch(() => ({}));
+    // A revoked/expired server session requires a fresh anti-CSRF token.
+    if (res.status === 401 || (res.status === 403 && String(data.error || '').includes('Security token'))) {
+        csrfToken = null;
+    }
     if (!res.ok) throw new Error(data.error || 'Request failed');
     return data;
+}
+
+async function uploadWithCsrf(url, formData) {
+    return fetch(url, { method: 'POST', body: formData, credentials: 'same-origin',
+        headers: { 'X-CSRF-Token': await getCsrfToken() } });
 }
 
 function initials(name) {
@@ -718,7 +750,7 @@ if ($('avatarUpload')) {
         const formData = new FormData();
         formData.append('file', file);
         try {
-            const res = await fetch('/api/upload', { method: 'POST', body: formData });
+            const res = await uploadWithCsrf('/api/upload', formData);
             const data = await res.json();
             if (!res.ok) throw new Error(data.error || 'Upload failed');
             currentUser = await api('/api/auth/account', { method: 'PUT', body: JSON.stringify({ profilePicture: data.url }) });
@@ -1335,7 +1367,7 @@ function renderInspire(c) {
             const formData = new FormData();
             formData.append('file', file);
             try {
-                const res = await fetch('/api/upload', { method: 'POST', body: formData });
+                const res = await uploadWithCsrf('/api/upload', formData);
                 const data = await res.json();
                 if (!res.ok) throw new Error(data.error || 'Upload failed');
                 uploadedUrl = data.url;
@@ -1461,7 +1493,7 @@ function renderInspire(c) {
                     const formData = new FormData();
                     formData.append('file', blob, 'voice-note.webm');
                     try {
-                        const res = await fetch('/api/upload', { method: 'POST', body: formData });
+                        const res = await uploadWithCsrf('/api/upload', formData);
                         const data = await res.json();
                         if (!res.ok) throw new Error(data.error || 'Upload failed');
                         uploadedUrl = data.url;
@@ -3480,7 +3512,7 @@ if ($('editImageUpload')) {
         const formData = new FormData();
         formData.append('file', file);
         try {
-            const res = await fetch('/api/upload', { method: 'POST', body: formData });
+            const res = await uploadWithCsrf('/api/upload', formData);
             const data = await res.json();
             if (!res.ok) throw new Error(data.error || 'Upload failed');
             selectedTripImage = data.url;
