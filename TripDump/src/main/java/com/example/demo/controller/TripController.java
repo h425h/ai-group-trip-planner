@@ -210,6 +210,8 @@ public class TripController {
             return ResponseEntity.ok(created);
         } catch (IllegalStateException e) {
             return ResponseEntity.status(401).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
     }
 

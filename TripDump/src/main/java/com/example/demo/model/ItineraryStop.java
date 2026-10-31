@@ -69,6 +69,11 @@ public class ItineraryStop {
     @JoinColumn(name = "inspiration_id")
     private Inspiration inspiration;
 
+    /** Read-only provenance identifier; the Inspiration entity itself stays excluded from JSON. */
+    public Long getSourceInspirationId() {
+        return inspiration == null ? null : inspiration.getId();
+    }
+
     @Transient
     private int voteCount;
 

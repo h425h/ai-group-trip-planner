@@ -290,6 +290,7 @@ public class GeminiService {
                 Extract specific activities, places, or events from ALL of these inputs combined. Each distinct thing they want to do should be a SEPARATE event. Consider all the inputs together to build a coherent set of activities — avoid duplicates across different inputs.
 
                 Return ONLY a JSON array of objects. Each object must have:
+                - sourceIndex (int, the ONE-BASED number of the input that most directly supports this activity. Only use an input number actually listed above. Never invent a source.)
                 - name (string, specific activity/place name, max 80 chars, NO emojis)
                 - note (string, brief helpful description, NO emojis)
                 - category (one of: FOOD, STAY, TRANSPORT, ACTIVITY, MISC)
@@ -305,6 +306,8 @@ public class GeminiService {
                 - longitude (number, the longitude of this place, e.g. 151.2153)
 
                 Rules:
+                - Every suggested activity MUST cite exactly one original input using sourceIndex. If several inputs mention it, choose the clearest direct source.
+                - Never invent activities unsupported by any numbered input; the user must be able to trace each suggestion.
                 - If the inputs mention multiple distinct activities, create a SEPARATE event for each one.
                 - For vague requests like "I want nice streets", suggest specific well-known places in %s.
                 - HIGH confidence: you clearly understand what the user wants and can suggest a specific place/activity.
@@ -319,7 +322,7 @@ public class GeminiService {
                 """.formatted(tripCity, tripDates != null ? tripDates : "dates TBD", locationBlock, inputBlock.toString(),
                         tripCurrency, tripCity, tripCurrency, tripCurrency);
 
-        return callAi(prompt, AiResponseFormat.INSPIRATIONS, inspirations.stream().filter(i -> "IMAGE".equals(i.get("type"))).map(i -> i.get("content")).toList());
+        return callAi(prompt, AiResponseFormat.MULTI_INSPIRATIONS, inspirations.stream().filter(i -> "IMAGE".equals(i.get("type"))).map(i -> i.get("content")).toList());
     }
 
     public String generateItinerary(String city, String dates, String budget, int groupSize, List<String> inspirations, String locationContext, String currency, int dayCount) {

@@ -10,7 +10,7 @@ import java.util.Map;
 
 /** Schemas shared by requests and local response validation. Array results use an object envelope. */
 enum AiResponseFormat {
-    INSPIRATIONS(true), ITINERARY(true), DAY_ACTIVITIES(true), REPLACEMENT(false), TRAVEL_TIPS(false);
+    INSPIRATIONS(true), MULTI_INSPIRATIONS(true), ITINERARY(true), DAY_ACTIVITIES(true), REPLACEMENT(false), TRAVEL_TIPS(false);
 
     private final boolean array;
 
@@ -33,7 +33,10 @@ enum AiResponseFormat {
             fields.put("estimatedCostPerPerson", Map.of("type", "number", "minimum", 0));
             fields.put("latitude", Map.of("type", List.of("number", "null"), "minimum", -90, "maximum", 90));
             fields.put("longitude", Map.of("type", List.of("number", "null"), "minimum", -180, "maximum", 180));
-            if (this == INSPIRATIONS) {
+            if (this == INSPIRATIONS || this == MULTI_INSPIRATIONS) {
+                if (this == MULTI_INSPIRATIONS) {
+                    fields.put("sourceIndex", Map.of("type", "integer", "minimum", 1));
+                }
                 fields.put("confidence", Map.of("type", "string", "enum", List.of("HIGH", "MEDIUM", "LOW")));
                 fields.put("suggestedDay", Map.of("type", "integer", "minimum", 1));
                 for (String field : List.of("suggestedCity", "locationWarning", "travelOptions")) {

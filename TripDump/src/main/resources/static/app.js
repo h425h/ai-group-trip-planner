@@ -1679,7 +1679,8 @@ function renderInspire(c) {
                             name: s.name, category: s.category, time: s.time,
                             duration: s.duration, note: s.note, dayNumber: s.dayNumber,
                             estimatedCostPerPerson: s.estimatedCostPerPerson,
-                            latitude: s.latitude, longitude: s.longitude
+                            latitude: s.latitude, longitude: s.longitude,
+                            sourceInspirationId: s.sourceInspirationId
                         })))
                     });
                 }
@@ -1959,7 +1960,8 @@ function renderItinerary(c) {
                     ${costBadge(x.estimatedCostPerPerson)}
                   </div>
                   <b style="font-size:15px;display:block;margin-bottom:2px">${x.name}</b>
-                  ${x.aiReason || x.note ? `<div class="muted" style="font-size:12px">${x.aiReason || x.note}</div>` : ''}
+                  ${x.aiReason || x.note ? `<div class="muted" style="font-size:12px">${escapeHtml(x.aiReason || x.note)}</div>` : ''}
+                  ${x.sourceInspirationId ? `<div class="muted" style="font-size:11px;margin-top:4px">From inspiration #${Number(x.sourceInspirationId)}</div>` : ''}
                 </div>
                 <button class="vote-chip ${x.votedByCurrentUser ? 'voted' : ''}" data-id="${x.id}">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="${x.votedByCurrentUser ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3H14z"/><path d="M7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg>

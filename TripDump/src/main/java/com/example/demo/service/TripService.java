@@ -494,18 +494,25 @@ public class TripService {
         List<Inspiration> used = inspirationRepository.findByTripIdOrderByCreatedAtDesc(tripId).stream()
                 .filter(i -> "USED".equals(i.getProcessingStatus()))
                 .toList();
+        for (Inspiration inspiration : used) {
+            itineraryStopRepository.clearInspirationReference(inspiration.getId());
+        }
         inspirationRepository.deleteAll(used);
     }
 
-    @Transactional
     public List<ItineraryStop> generateItinerary(Long tripId) {
         tripRepository.findById(tripId)
                 .orElseThrow(() -> new IllegalArgumentException("Trip not found"));
-
-        List<Inspiration> inspirations = inspirationRepository.findByTripIdOrderByCreatedAtDesc(tripId);
-        markInspirationsUsed(inspirations);
-
-        return itineraryStopRepository.findByTripIdOrderByDayNumberAscOrderIndexAsc(tripId);
+        // Archive completed inspirations only if they are linked to saved activities.
+        List<ItineraryStop> saved = itineraryStopRepository.findByTripIdOrderByDayNumberAscOrderIndexAsc(tripId);
+        for (ItineraryStop stop : saved) {
+            Inspiration source = stop.getInspiration();
+            if (source != null && "COMPLETE".equals(source.getProcessingStatus())) {
+                source.setProcessingStatus("USED");
+                inspirationRepository.save(source);
+            }
+        }
+        return saved;
     }
 
     public Map<String, Object> processAllInspirations(Long tripId) {
@@ -544,6 +551,11 @@ public class TripService {
                 List<Map<String, Object>> items = objectMapper.readValue(cleaned, new TypeReference<>() {});
 
                 for (Map<String, Object> item : items) {
+                    int sourceIndex = item.get("sourceIndex") instanceof Number n ? n.intValue() : -1;
+                    if (sourceIndex < 1 || sourceIndex > pending.size()) {
+                        throw new IllegalArgumentException("AI suggestion has no valid inspiration source");
+                    }
+                    Long sourceInspirationId = pending.get(sourceIndex - 1).getId();
                     String time = (String) item.getOrDefault("time", "09:00");
                     String category = (String) item.getOrDefault("category", "ACTIVITY");
                     String confidence = (String) item.getOrDefault("confidence", "MEDIUM");
@@ -566,6 +578,7 @@ public class TripService {
                     Double lng = item.get("longitude") instanceof Number nlg ? nlg.doubleValue() : null;
 
                     Map<String, Object> stopInfo = new HashMap<>();
+                    stopInfo.put("sourceInspirationId", sourceInspirationId);
                     stopInfo.put("name", stopName);
                     stopInfo.put("category", category);
                     stopInfo.put("time", time);
@@ -614,6 +627,30 @@ public class TripService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
 
+        if (stopsData == null || stopsData.isEmpty() || stopsData.size() > 100) {
+            throw new IllegalArgumentException("Choose between 1 and 100 reviewed suggestions");
+        }
+        // Check every relationship before saving, so a cross-trip reference cannot produce partial writes.
+        Map<Long, Inspiration> sources = new HashMap<>();
+        for (Map<String, Object> item : stopsData) {
+            Object sourceValue = item.get("sourceInspirationId");
+            if (!(sourceValue instanceof Number sourceNumber)
+                    || !Double.isFinite(sourceNumber.doubleValue())
+                    || sourceNumber.doubleValue() != sourceNumber.longValue()
+                    || sourceNumber.longValue() <= 0) {
+                throw new IllegalArgumentException("Each AI suggestion needs its inspiration source");
+            }
+            Long sourceId = sourceNumber.longValue();
+            Inspiration source = inspirationRepository.findById(sourceId)
+                    .orElseThrow(() -> new IllegalArgumentException("Inspiration source not found"));
+            if (!source.getTrip().getId().equals(tripId)) {
+                throw new IllegalArgumentException("Inspiration belongs to another trip");
+            }
+            if (!Set.of("PENDING", "PROCESSING", "FAILED").contains(source.getProcessingStatus())) {
+                throw new IllegalArgumentException("Inspiration already archived; regenerate suggestions");
+            }
+            sources.put(sourceId, source);
+        }
         List<ItineraryStop> created = new ArrayList<>();
 
         for (Map<String, Object> item : stopsData) {
@@ -643,23 +680,20 @@ public class TripService {
             ItineraryStop stop = ItineraryStop.builder()
                     .trip(trip).dayNumber(dayNumber).orderIndex(nextOrder)
                     .time(time).name(name)
-                    .note(note).source("MANUAL").category(category)
+                    .note(note).source("AI").category(category)
                     .status("PROPOSED").duration(duration).endTime(endTime)
                     .estimatedCostPerPerson(costPerPerson)
                     .latitude(lat).longitude(lng)
-                    .createdBy(user)
+                    .createdBy(user).inspiration(sources.get(((Number) item.get("sourceInspirationId")).longValue()))
                     .build();
             created.add(itineraryStopRepository.save(stop));
         }
 
-        List<Inspiration> toComplete = inspirationRepository.findByTripIdOrderByCreatedAtDesc(tripId).stream()
-                .filter(i -> "PENDING".equals(i.getProcessingStatus()) || "PROCESSING".equals(i.getProcessingStatus()) || "FAILED".equals(i.getProcessingStatus()))
-                .toList();
-        for (Inspiration insp : toComplete) {
-            insp.setProcessingStatus("COMPLETE");
-            inspirationRepository.save(insp);
+        // Only archive the sources behind suggestions accepted by the user.
+        for (Inspiration source : sources.values()) {
+            source.setProcessingStatus("USED");
+            inspirationRepository.save(source);
         }
-
         return created;
     }
 
