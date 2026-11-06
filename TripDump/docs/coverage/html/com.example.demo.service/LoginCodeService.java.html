@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>LoginCodeService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">demo</a> &gt; <a href="index.source.html" class="el_package">com.example.demo.service</a> &gt; <span class="el_source">LoginCodeService.java</span></div><h1>LoginCodeService.java</h1><pre class="source lang-java linenums">package com.example.demo.service;
+
+import com.example.demo.model.User;
+import com.example.demo.repository.UserRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.stereotype.Service;
+import java.nio.charset.StandardCharsets;
+import java.security.*;
+import java.time.*;
+import java.util.*;
+
+/** Short-lived, email-bound challenges. Codes never appear in logs or API responses. */
+@Service
+@RequiredArgsConstructor
+public class LoginCodeService {
+    private final UserRepository users;
+    private final BCryptPasswordEncoder passwords;
+    private final EmailService email;
+    private final SecureRandom random = new SecureRandom();
+    private final Map&lt;String, Challenge&gt; challenges = new HashMap&lt;&gt;();
+    private final Map&lt;String, Deque&lt;Instant&gt;&gt; sends = new HashMap&lt;&gt;();
+    private final Map&lt;String, Deque&lt;Instant&gt;&gt; clientSends = new HashMap&lt;&gt;();
+    private final Clock clock = Clock.systemUTC();
+
+    public void requestCode(String address, String clientId) {
+<span class="fc" id="L27">        String normalized = normalize(address);</span>
+<span class="fc" id="L28">        Instant now = clock.instant();</span>
+<span class="fc" id="L29">        synchronized (this) {</span>
+<span class="fc" id="L30">        prune(sends, now); prune(clientSends, now);</span>
+<span class="pc bpc" id="L31" title="1 of 2 branches missed.">        challenges.entrySet().removeIf(e -&gt; !e.getValue().expires.isAfter(now));</span>
+<span class="fc" id="L32">        var history = sends.computeIfAbsent(normalized, ignored -&gt; new ArrayDeque&lt;&gt;());</span>
+<span class="fc" id="L33">        var clientHistory = clientSends.computeIfAbsent(clientId, ignored -&gt; new ArrayDeque&lt;&gt;());</span>
+<span class="fc bfc" id="L34" title="All 4 branches covered.">        if (!history.isEmpty() &amp;&amp; history.getLast().plusSeconds(60).isAfter(now))</span>
+<span class="fc" id="L35">            throw new RateLimitException(&quot;Please wait 60 seconds before requesting another code.&quot;);</span>
+<span class="pc bpc" id="L36" title="1 of 6 branches missed.">        if (history.size() &gt;= 6 || clientHistory.size() &gt;= 20 || challenges.size() &gt;= 10000)</span>
+<span class="fc" id="L37">            throw new RateLimitException(&quot;Too many requests. Please try again later.&quot;);</span>
+<span class="fc" id="L38">        history.add(now); clientHistory.add(now);</span>
+<span class="fc" id="L39">        }</span>
+<span class="fc" id="L40">        String code = String.format(Locale.ROOT, &quot;%06d&quot;, random.nextInt(1_000_000));</span>
+<span class="fc" id="L41">        String salt = UUID.randomUUID().toString();</span>
+<span class="fc" id="L42">        email.sendVerificationEmail(normalized, code);</span>
+<span class="fc" id="L43">        synchronized (this) {</span>
+<span class="fc" id="L44">            challenges.put(normalized, new Challenge(salt, digest(salt + code), now.plusSeconds(600)));</span>
+<span class="fc" id="L45">        }</span>
+<span class="fc" id="L46">    }</span>
+
+    public User verifyCode(String address, String code) {
+<span class="fc" id="L49">        return verifyCode(address, code, false);</span>
+    }
+
+    public User verifyCode(String address, String code, boolean verifiedSignupSession) {
+<span class="fc" id="L53">        return verifyCode(address, code, verifiedSignupSession, null);</span>
+    }
+
+    public synchronized User verifyCode(String address, String code, boolean verifiedSignupSession, String displayName) {
+<span class="fc" id="L57">        String normalized = normalize(address);</span>
+<span class="fc" id="L58">        Challenge challenge = challenges.get(normalized);</span>
+<span class="pc bpc" id="L59" title="1 of 4 branches missed.">        if (challenge == null || !challenge.expires.isAfter(clock.instant())) {</span>
+<span class="fc" id="L60">            challenges.remove(normalized);</span>
+<span class="fc" id="L61">            throw new IllegalArgumentException(&quot;This code is invalid or expired. Request a new code.&quot;);</span>
+        }
+<span class="fc" id="L63">        challenge.attempts++;</span>
+<span class="fc bfc" id="L64" title="All 4 branches covered.">        boolean matches = code != null &amp;&amp; code.matches(&quot;[0-9]{6}&quot;)</span>
+<span class="pc bpc" id="L65" title="1 of 2 branches missed.">                &amp;&amp; MessageDigest.isEqual(challenge.hash, digest(challenge.salt + code));</span>
+<span class="fc bfc" id="L66" title="All 2 branches covered.">        if (!matches) {</span>
+<span class="fc bfc" id="L67" title="All 2 branches covered.">            if (challenge.attempts &gt;= 5) challenges.remove(normalized);</span>
+<span class="fc bfc" id="L68" title="All 2 branches covered.">            throw new IllegalArgumentException(challenge.attempts &gt;= 5</span>
+<span class="fc" id="L69">                    ? &quot;Too many incorrect attempts. Request a new code.&quot; : &quot;Incorrect code. Please try again.&quot;);</span>
+        }
+<span class="fc" id="L71">        User user = users.findByEmailIgnoreCase(normalized).orElseGet(() -&gt; User.builder()</span>
+<span class="fc" id="L72">                .email(normalized).name(newAccountName(displayName, normalized))</span>
+<span class="fc" id="L73">                .password(passwords.encode(UUID.randomUUID().toString())).build());</span>
+        // An unverified password may have been chosen by someone who does not own this email.
+<span class="pc bpc" id="L75" title="1 of 4 branches missed.">        if (!user.isEmailVerified() &amp;&amp; !verifiedSignupSession)</span>
+<span class="fc" id="L76">            user.setPassword(passwords.encode(UUID.randomUUID().toString()));</span>
+<span class="fc" id="L77">        user.setEmailVerified(true);</span>
+<span class="fc" id="L78">        user.setVerificationToken(null);</span>
+<span class="fc" id="L79">        user = users.save(user);</span>
+<span class="fc" id="L80">        challenges.remove(normalized);</span>
+<span class="fc" id="L81">        return user;</span>
+    }
+
+    private static String newAccountName(String proposed, String email) {
+<span class="pc bpc" id="L85" title="1 of 4 branches missed.">        if (proposed == null || proposed.isBlank()) return email.substring(0, email.indexOf('@'));</span>
+<span class="fc" id="L86">        String name = proposed.trim();</span>
+<span class="fc bfc" id="L87" title="All 6 branches covered.">        if (name.length() &gt; 80 || name.length() &lt; 2 || name.chars().anyMatch(Character::isISOControl)) {</span>
+<span class="fc" id="L88">            throw new IllegalArgumentException(&quot;Display name must be between 2 and 80 characters.&quot;);</span>
+        }
+<span class="fc" id="L90">        return name;</span>
+    }
+
+    public static String normalize(String address) {
+<span class="fc bfc" id="L94" title="All 2 branches covered.">        if (address == null) throw new IllegalArgumentException(&quot;Email is required.&quot;);</span>
+<span class="fc" id="L95">        String normalized = address.trim().toLowerCase(Locale.ROOT);</span>
+<span class="fc bfc" id="L96" title="All 4 branches covered.">        if (normalized.length() &gt; 254 || !normalized.matches(&quot;^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$&quot;))</span>
+<span class="fc" id="L97">            throw new IllegalArgumentException(&quot;Enter a valid email address.&quot;);</span>
+<span class="fc" id="L98">        return normalized;</span>
+    }
+    private static byte[] digest(String text) {
+<span class="fc" id="L101">        try { return MessageDigest.getInstance(&quot;SHA-256&quot;).digest(text.getBytes(StandardCharsets.UTF_8)); }</span>
+<span class="nc" id="L102">        catch (NoSuchAlgorithmException e) { throw new IllegalStateException(e); }</span>
+    }
+    private static void prune(Map&lt;String, Deque&lt;Instant&gt;&gt; histories, Instant now) {
+<span class="fc" id="L105">        histories.values().forEach(history -&gt; {</span>
+<span class="fc bfc" id="L106" title="All 4 branches covered.">            while (!history.isEmpty() &amp;&amp; !history.getFirst().plusSeconds(3600).isAfter(now)) history.removeFirst();</span>
+<span class="fc" id="L107">        });</span>
+<span class="fc" id="L108">        histories.entrySet().removeIf(e -&gt; e.getValue().isEmpty());</span>
+<span class="fc" id="L109">    }</span>
+    private static class Challenge {
+        final String salt; final byte[] hash; final Instant expires; int attempts;
+<span class="fc" id="L112">        Challenge(String salt, byte[] hash, Instant expires) { this.salt=salt; this.hash=hash; this.expires=expires; }</span>
+    }
+    public static class RateLimitException extends IllegalArgumentException {
+<span class="fc" id="L115">        public RateLimitException(String message) { super(message); }</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

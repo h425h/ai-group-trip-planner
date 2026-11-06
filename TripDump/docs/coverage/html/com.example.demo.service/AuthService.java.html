@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AuthService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">demo</a> &gt; <a href="index.source.html" class="el_package">com.example.demo.service</a> &gt; <span class="el_source">AuthService.java</span></div><h1>AuthService.java</h1><pre class="source lang-java linenums">package com.example.demo.service;
+
+import com.example.demo.dto.LoginRequest;
+import com.example.demo.dto.SignupRequest;
+import com.example.demo.dto.UpdateAccountRequest;
+import com.example.demo.model.User;
+import com.example.demo.repository.*;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.UUID;
+
+@Service
+@RequiredArgsConstructor
+public class AuthService {
+
+    private final UserRepository userRepository;
+    private final BCryptPasswordEncoder passwordEncoder;
+    private final InvitationRepository invitationRepository;
+    private final TripMemberRepository tripMemberRepository;
+    private final EmailService emailService;
+    private final VoteRepository voteRepository;
+    private final ExpenseShareRepository expenseShareRepository;
+    private final ExpenseRepository expenseRepository;
+    private final ItineraryStopRepository itineraryStopRepository;
+    private final InspirationRepository inspirationRepository;
+    private final NotificationRepository notificationRepository;
+
+    public User signup(SignupRequest request) {
+<span class="pc bpc" id="L32" title="1 of 4 branches missed.">        if (request.getEmail() == null || request.getEmail().isBlank()) {</span>
+<span class="fc" id="L33">            throw new IllegalArgumentException(&quot;Email is required&quot;);</span>
+        }
+<span class="pc bpc" id="L35" title="1 of 4 branches missed.">        if (request.getName() == null || request.getName().isBlank()) {</span>
+<span class="fc" id="L36">            throw new IllegalArgumentException(&quot;Name is required&quot;);</span>
+        }
+<span class="fc" id="L38">        validatePassword(request.getPassword());</span>
+<span class="fc" id="L39">        request.setEmail(LoginCodeService.normalize(request.getEmail()));</span>
+<span class="fc bfc" id="L40" title="All 2 branches covered.">        if (userRepository.findByEmailIgnoreCase(request.getEmail()).isPresent()) {</span>
+<span class="fc" id="L41">            throw new IllegalArgumentException(&quot;Email already in use&quot;);</span>
+        }
+
+
+<span class="fc" id="L45">        User user = User.builder()</span>
+<span class="fc" id="L46">                .name(request.getName())</span>
+<span class="fc" id="L47">                .email(request.getEmail())</span>
+<span class="fc" id="L48">                .password(passwordEncoder.encode(request.getPassword()))</span>
+<span class="fc" id="L49">                .emailVerified(false)</span>
+<span class="fc" id="L50">                .build();</span>
+<span class="fc" id="L51">        user = userRepository.save(user);</span>
+
+<span class="fc" id="L53">        return user;</span>
+    }
+
+    public User login(LoginRequest request) {
+<span class="fc" id="L57">        User user = userRepository.findByEmailIgnoreCase(LoginCodeService.normalize(request.getEmail()))</span>
+<span class="fc" id="L58">                .orElseThrow(() -&gt; new IllegalArgumentException(&quot;Invalid email or password&quot;));</span>
+<span class="pc bpc" id="L59" title="1 of 4 branches missed.">        if (request.getPassword() == null || !passwordEncoder.matches(request.getPassword(), user.getPassword())) {</span>
+<span class="fc" id="L60">            throw new IllegalArgumentException(&quot;Invalid email or password&quot;);</span>
+        }
+<span class="fc bfc" id="L62" title="All 2 branches covered.">        if (!user.isEmailVerified()) {</span>
+<span class="fc" id="L63">            throw new IllegalArgumentException(&quot;Please verify your email before logging in&quot;);</span>
+        }
+<span class="fc" id="L65">        return user;</span>
+    }
+
+    public User updateAccount(Long userId, UpdateAccountRequest request) {
+<span class="fc" id="L69">        User user = userRepository.findById(userId)</span>
+<span class="pc" id="L70">                .orElseThrow(() -&gt; new IllegalArgumentException(&quot;User not found&quot;));</span>
+<span class="fc bfc" id="L71" title="All 4 branches covered.">        if (request.getName() != null &amp;&amp; !request.getName().isBlank()) {</span>
+<span class="fc" id="L72">            user.setName(request.getName());</span>
+        }
+<span class="fc bfc" id="L74" title="All 4 branches covered.">        if (request.getEmail() != null &amp;&amp; !request.getEmail().isBlank()</span>
+<span class="fc bfc" id="L75" title="All 2 branches covered.">                &amp;&amp; !LoginCodeService.normalize(request.getEmail()).equalsIgnoreCase(user.getEmail())) {</span>
+<span class="fc" id="L76">            throw new IllegalArgumentException(&quot;Your sign-in email cannot be changed here. Sign in with the new email to create a separate account.&quot;);</span>
+        }
+<span class="fc bfc" id="L78" title="All 4 branches covered.">        if (request.getPassword() != null &amp;&amp; !request.getPassword().isBlank()) {</span>
+<span class="fc bfc" id="L79" title="All 4 branches covered.">            if (request.getCurrentPassword() == null || !passwordEncoder.matches(request.getCurrentPassword(), user.getPassword())) {</span>
+<span class="fc" id="L80">                throw new IllegalArgumentException(&quot;Current password is incorrect&quot;);</span>
+            }
+<span class="fc" id="L82">            validatePassword(request.getPassword());</span>
+<span class="fc" id="L83">            user.setPassword(passwordEncoder.encode(request.getPassword()));</span>
+<span class="pc bpc" id="L84" title="1 of 2 branches missed.">            user.setSessionVersion((user.getSessionVersion() == null ? 0L : user.getSessionVersion()) + 1);</span>
+        }
+<span class="fc bfc" id="L86" title="All 2 branches covered.">        if (request.getDefaultCurrency() != null) {</span>
+<span class="fc" id="L87">            user.setDefaultCurrency(request.getDefaultCurrency());</span>
+        }
+<span class="fc bfc" id="L89" title="All 2 branches covered.">        if (request.getAvatarColor() != null) {</span>
+<span class="fc" id="L90">            user.setAvatarColor(request.getAvatarColor());</span>
+        }
+<span class="fc bfc" id="L92" title="All 2 branches covered.">        if (request.getProfilePicture() != null) {</span>
+<span class="fc bfc" id="L93" title="All 2 branches covered.">            user.setProfilePicture(request.getProfilePicture().isBlank() ? null : request.getProfilePicture());</span>
+        }
+<span class="fc bfc" id="L95" title="All 2 branches covered.">        if (request.getTimezone() != null) {</span>
+<span class="fc" id="L96">            user.setTimezone(request.getTimezone());</span>
+        }
+<span class="fc bfc" id="L98" title="All 2 branches covered.">        if (request.getDefaultBudget() != null) {</span>
+<span class="fc bfc" id="L99" title="All 2 branches covered.">            user.setDefaultBudget(request.getDefaultBudget() &lt;= 0 ? null : request.getDefaultBudget());</span>
+        }
+<span class="fc" id="L101">        return userRepository.save(user);</span>
+    }
+
+    @Transactional
+    public void deleteAccount(Long userId) {
+<span class="fc" id="L106">        User user = userRepository.findById(userId)</span>
+<span class="pc" id="L107">                .orElseThrow(() -&gt; new IllegalArgumentException(&quot;User not found&quot;));</span>
+
+<span class="fc" id="L109">        var ownedTrips = tripMemberRepository.findByUserId(userId).stream()</span>
+<span class="fc" id="L110">                .filter(m -&gt; &quot;OWNER&quot;.equals(m.getRole()))</span>
+<span class="fc" id="L111">                .toList();</span>
+<span class="fc bfc" id="L112" title="All 2 branches covered.">        if (!ownedTrips.isEmpty()) {</span>
+<span class="fc" id="L113">            throw new IllegalArgumentException(&quot;Transfer ownership of your trips before deleting your account&quot;);</span>
+        }
+
+<span class="fc" id="L116">        notificationRepository.deleteByUserId(userId);</span>
+<span class="fc" id="L117">        voteRepository.deleteByUserId(userId);</span>
+<span class="fc" id="L118">        expenseShareRepository.deleteByUserId(userId);</span>
+<span class="fc" id="L119">        tripMemberRepository.deleteByUserId(userId);</span>
+<span class="fc" id="L120">        inspirationRepository.deleteByAddedById(userId);</span>
+<span class="fc" id="L121">        userRepository.delete(user);</span>
+<span class="fc" id="L122">    }</span>
+
+    public User getUser(Long userId) {
+<span class="fc" id="L125">        return userRepository.findById(userId)</span>
+<span class="fc" id="L126">                .orElseThrow(() -&gt; new IllegalArgumentException(&quot;User not found&quot;));</span>
+    }
+
+    static void validatePassword(String password) {
+<span class="pc bpc" id="L130" title="1 of 4 branches missed.">        if (password == null || password.length() &lt; 8) {</span>
+<span class="fc" id="L131">            throw new IllegalArgumentException(&quot;Password must be at least 8 characters&quot;);</span>
+        }
+<span class="fc bfc" id="L133" title="All 2 branches covered.">        if (!password.matches(&quot;.*[A-Z].*&quot;)) {</span>
+<span class="fc" id="L134">            throw new IllegalArgumentException(&quot;Password must contain at least one uppercase letter&quot;);</span>
+        }
+<span class="fc bfc" id="L136" title="All 2 branches covered.">        if (!password.matches(&quot;.*[a-z].*&quot;)) {</span>
+<span class="fc" id="L137">            throw new IllegalArgumentException(&quot;Password must contain at least one lowercase letter&quot;);</span>
+        }
+<span class="fc bfc" id="L139" title="All 2 branches covered.">        if (!password.matches(&quot;.*\\d.*&quot;)) {</span>
+<span class="fc" id="L140">            throw new IllegalArgumentException(&quot;Password must contain at least one number&quot;);</span>
+        }
+<span class="fc" id="L142">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

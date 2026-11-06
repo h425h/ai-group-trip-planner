@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>VoteService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">demo</a> &gt; <a href="index.source.html" class="el_package">com.example.demo.service</a> &gt; <span class="el_source">VoteService.java</span></div><h1>VoteService.java</h1><pre class="source lang-java linenums">package com.example.demo.service;
+
+import com.example.demo.model.*;
+import com.example.demo.repository.*;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import java.util.List;
+
+@Service
+@RequiredArgsConstructor
+public class VoteService {
+
+    private final VoteRepository voteRepository;
+    private final ItineraryStopRepository itineraryStopRepository;
+    private final UserRepository userRepository;
+
+    @Transactional
+    public boolean toggleVote(Long itemId, Long userId) {
+<span class="fc" id="L20">        var existing = voteRepository.findByItemIdAndUserId(itemId, userId);</span>
+<span class="fc bfc" id="L21" title="All 2 branches covered.">        if (existing.isPresent()) {</span>
+<span class="fc" id="L22">            voteRepository.delete(existing.get());</span>
+<span class="fc" id="L23">            return false;</span>
+        }
+<span class="fc" id="L25">        ItineraryStop item = itineraryStopRepository.findById(itemId)</span>
+<span class="fc" id="L26">                .orElseThrow(() -&gt; new IllegalArgumentException(&quot;Item not found&quot;));</span>
+<span class="fc" id="L27">        User user = userRepository.findById(userId)</span>
+<span class="fc" id="L28">                .orElseThrow(() -&gt; new IllegalArgumentException(&quot;User not found&quot;));</span>
+<span class="fc" id="L29">        voteRepository.save(Vote.builder().item(item).user(user).build());</span>
+<span class="fc" id="L30">        return true;</span>
+    }
+
+    public int getVoteCount(Long itemId) {
+<span class="fc" id="L34">        return voteRepository.countByItemId(itemId);</span>
+    }
+
+    public void populateVoteData(List&lt;ItineraryStop&gt; stops, Long userId) {
+<span class="fc bfc" id="L38" title="All 2 branches covered.">        if (stops.isEmpty()) return;</span>
+<span class="fc" id="L39">        List&lt;Long&gt; ids = stops.stream().map(ItineraryStop::getId).toList();</span>
+<span class="fc" id="L40">        List&lt;Vote&gt; allVotes = voteRepository.findByItemIdIn(ids);</span>
+<span class="fc bfc" id="L41" title="All 2 branches covered.">        for (ItineraryStop stop : stops) {</span>
+<span class="fc" id="L42">            stop.setVoteCount((int) allVotes.stream().filter(v -&gt; v.getItem().getId().equals(stop.getId())).count());</span>
+<span class="pc bpc" id="L43" title="1 of 4 branches missed.">            stop.setVotedByCurrentUser(allVotes.stream().anyMatch(v -&gt; v.getItem().getId().equals(stop.getId()) &amp;&amp; v.getUser().getId().equals(userId)));</span>
+<span class="fc" id="L44">        }</span>
+<span class="fc" id="L45">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

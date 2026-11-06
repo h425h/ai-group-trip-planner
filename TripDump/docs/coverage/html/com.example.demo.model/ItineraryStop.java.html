@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ItineraryStop.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">demo</a> &gt; <a href="index.source.html" class="el_package">com.example.demo.model</a> &gt; <span class="el_source">ItineraryStop.java</span></div><h1>ItineraryStop.java</h1><pre class="source lang-java linenums">package com.example.demo.model;
+
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import jakarta.persistence.*;
+import lombok.*;
+
+@Entity
+@Table(name = &quot;itinerary_stop&quot;)
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+public class ItineraryStop {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @JsonIgnore
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = &quot;trip_id&quot;, nullable = false)
+    private Trip trip;
+
+    private int dayNumber;
+
+    private int orderIndex;
+
+    private String time;
+
+    private Integer duration;
+
+    private String endTime;
+
+    private String name;
+
+    private String location;
+
+    private String note;
+
+    @Builder.Default
+    private String category = &quot;ACTIVITY&quot;;
+
+    @Builder.Default
+    private String source = &quot;AI&quot;;
+
+    private String aiReason;
+
+    private Double estimatedCostPerPerson;
+
+    private Double latitude;
+    private Double longitude;
+
+    @Column(length = 2048)
+    private String imageUrl;
+
+    /** Stable catalog identity used to make repeated starter-pack requests idempotent. */
+    private String destinationAttractionId;
+
+    @Builder.Default
+    private String status = &quot;PROPOSED&quot;;
+
+    @JsonIgnore
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = &quot;created_by&quot;)
+    private User createdBy;
+
+    @JsonIgnore
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = &quot;inspiration_id&quot;)
+    private Inspiration inspiration;
+
+    /** Read-only provenance identifier; the Inspiration entity itself stays excluded from JSON. */
+    public Long getSourceInspirationId() {
+<span class="pc bpc" id="L74" title="1 of 2 branches missed.">        return inspiration == null ? null : inspiration.getId();</span>
+    }
+
+    @Transient
+    private int voteCount;
+
+    @Transient
+    private boolean votedByCurrentUser;
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

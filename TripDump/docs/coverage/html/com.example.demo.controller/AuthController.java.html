@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AuthController.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">demo</a> &gt; <a href="index.source.html" class="el_package">com.example.demo.controller</a> &gt; <span class="el_source">AuthController.java</span></div><h1>AuthController.java</h1><pre class="source lang-java linenums">package com.example.demo.controller;
+
+import com.example.demo.dto.*;
+import com.example.demo.config.CsrfTokenService;
+import com.example.demo.model.User;
+import com.example.demo.service.AuthService;
+import com.example.demo.service.LoginCodeService;
+import com.example.demo.service.LoginAttemptLimiter;
+import com.example.demo.service.PasswordResetService;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+import java.util.Map;
+
+@RestController
+@RequestMapping(&quot;/api/auth&quot;)
+@RequiredArgsConstructor
+public class AuthController {
+    private final AuthService authService;
+    private final LoginCodeService loginCodes;
+    private final PasswordResetService passwordResets;
+    private final CsrfTokenService csrfTokens;
+    private final LoginAttemptLimiter loginAttempts;
+
+    private ResponseEntity&lt;User&gt; signedIn(User user, HttpServletRequest request) {
+<span class="fc" id="L28">        request.getSession();</span>
+<span class="fc" id="L29">        request.changeSessionId();</span>
+<span class="fc" id="L30">        HttpSession session = request.getSession();</span>
+<span class="fc" id="L31">        session.setAttribute(&quot;userId&quot;, user.getId());</span>
+<span class="pc bpc" id="L32" title="1 of 2 branches missed.">        session.setAttribute(&quot;sessionVersion&quot;, user.getSessionVersion() == null ? 0L : user.getSessionVersion());</span>
+        // Rotate the CSRF token at authentication, including for email-code logins.
+<span class="fc" id="L34">        return ResponseEntity.ok().header(&quot;X-CSRF-Token&quot;, csrfTokens.rotate(session)).body(user);</span>
+    }
+
+    @PostMapping(&quot;/code/request&quot;)
+    public ResponseEntity&lt;?&gt; requestCode(@RequestBody Map&lt;String, String&gt; body, HttpServletRequest request) {
+<span class="fc" id="L39">        loginCodes.requestCode(body.get(&quot;email&quot;), request.getRemoteAddr());</span>
+<span class="fc" id="L40">        return ResponseEntity.ok(Map.of(&quot;message&quot;, &quot;Check your inbox for your sign-in code.&quot;, &quot;expiresIn&quot;, 600, &quot;retryAfter&quot;, 60));</span>
+    }
+
+    @PostMapping(&quot;/code/verify&quot;)
+    public ResponseEntity&lt;?&gt; verifyCode(@RequestBody Map&lt;String, String&gt; body, HttpServletRequest request) {
+<span class="fc" id="L45">        return signedIn(loginCodes.verifyCode(body.get(&quot;email&quot;), body.get(&quot;code&quot;), false, body.get(&quot;name&quot;)), request);</span>
+    }
+
+    @PostMapping(&quot;/signup&quot;)
+    public ResponseEntity&lt;?&gt; signup(@RequestBody SignupRequest body, HttpServletRequest request) {
+<span class="fc" id="L50">        User user = authService.signup(body);</span>
+<span class="fc" id="L51">        loginCodes.requestCode(user.getEmail(), request.getRemoteAddr());</span>
+<span class="fc" id="L52">        request.getSession().setAttribute(&quot;pendingSignupEmail&quot;, user.getEmail());</span>
+<span class="fc" id="L53">        return ResponseEntity.ok(Map.of(&quot;message&quot;, &quot;Check your email for your verification code.&quot;, &quot;email&quot;, user.getEmail(), &quot;needsVerification&quot;, true));</span>
+    }
+
+    @PostMapping(&quot;/verify&quot;)
+    public ResponseEntity&lt;?&gt; verifyEmail(@RequestBody Map&lt;String, String&gt; body, HttpServletRequest request) {
+<span class="fc" id="L58">        String email = LoginCodeService.normalize(body.get(&quot;email&quot;));</span>
+<span class="fc" id="L59">        boolean signupSession = email.equals(request.getSession().getAttribute(&quot;pendingSignupEmail&quot;));</span>
+<span class="fc" id="L60">        User user = loginCodes.verifyCode(email, body.get(&quot;token&quot;), signupSession);</span>
+<span class="fc" id="L61">        request.getSession().removeAttribute(&quot;pendingSignupEmail&quot;);</span>
+<span class="fc" id="L62">        return signedIn(user, request);</span>
+    }
+
+    @PostMapping(&quot;/resend-verification&quot;)
+    public ResponseEntity&lt;?&gt; resendVerification(@RequestBody Map&lt;String, String&gt; body, HttpServletRequest request) {
+<span class="nc" id="L67">        return requestCode(body, request);</span>
+    }
+
+    @PostMapping(&quot;/password/reset/request&quot;)
+    public ResponseEntity&lt;?&gt; requestPasswordReset(@RequestBody Map&lt;String, String&gt; body, HttpServletRequest request) {
+<span class="fc" id="L72">        passwordResets.requestReset(body.get(&quot;email&quot;), request.getRemoteAddr());</span>
+<span class="fc" id="L73">        return ResponseEntity.ok(Map.of(&quot;message&quot;, &quot;If this email has an account, a reset code has been sent.&quot;, &quot;expiresIn&quot;, 600));</span>
+    }
+
+    @PostMapping(&quot;/password/reset/confirm&quot;)
+    public ResponseEntity&lt;?&gt; confirmPasswordReset(@RequestBody Map&lt;String, String&gt; body) {
+<span class="fc" id="L78">        passwordResets.resetPassword(body.get(&quot;email&quot;), body.get(&quot;code&quot;), body.get(&quot;password&quot;));</span>
+<span class="fc" id="L79">        return ResponseEntity.ok(Map.of(&quot;message&quot;, &quot;Password updated. Sign in with your new password.&quot;));</span>
+    }
+
+    @PostMapping(&quot;/login&quot;)
+    public ResponseEntity&lt;?&gt; login(@RequestBody LoginRequest body, HttpServletRequest request) {
+<span class="fc" id="L84">        loginAttempts.check(body.getEmail(), request.getRemoteAddr());</span>
+        try {
+<span class="fc" id="L86">            User user = authService.login(body);</span>
+<span class="fc" id="L87">            loginAttempts.succeeded(body.getEmail());</span>
+<span class="fc" id="L88">            return signedIn(user, request);</span>
+<span class="fc" id="L89">        } catch (IllegalArgumentException e) {</span>
+<span class="fc" id="L90">            loginAttempts.failed(body.getEmail(), request.getRemoteAddr());</span>
+<span class="fc bfc" id="L91" title="All 2 branches covered.">            if (e.getMessage().contains(&quot;verify your email&quot;))</span>
+<span class="fc" id="L92">                return ResponseEntity.status(403).body(Map.of(&quot;error&quot;, e.getMessage(), &quot;needsVerification&quot;, true, &quot;email&quot;, body.getEmail()));</span>
+<span class="fc" id="L93">            return ResponseEntity.badRequest().body(Map.of(&quot;error&quot;, e.getMessage()));</span>
+        }
+    }
+
+    @PostMapping(&quot;/logout&quot;)
+    public ResponseEntity&lt;?&gt; logout(HttpSession session) {
+<span class="fc" id="L99">        session.invalidate();</span>
+<span class="fc" id="L100">        return ResponseEntity.ok(Map.of(&quot;message&quot;, &quot;Logged out&quot;));</span>
+    }
+
+    @GetMapping(&quot;/me&quot;)
+    public ResponseEntity&lt;?&gt; me(HttpSession session) {
+<span class="fc" id="L105">        Long id = (Long) session.getAttribute(&quot;userId&quot;);</span>
+<span class="fc bfc" id="L106" title="All 2 branches covered.">        if (id == null) return ResponseEntity.status(401).body(Map.of(&quot;error&quot;, &quot;Not authenticated&quot;));</span>
+<span class="fc" id="L107">        try { return ResponseEntity.ok(authService.getUser(id)); }</span>
+<span class="fc" id="L108">        catch (IllegalArgumentException e) {</span>
+<span class="fc" id="L109">            session.invalidate();</span>
+<span class="fc" id="L110">            return ResponseEntity.status(401).body(Map.of(&quot;error&quot;, &quot;Not authenticated&quot;));</span>
+        }
+    }
+
+    @PutMapping(&quot;/account&quot;)
+    public ResponseEntity&lt;?&gt; updateAccount(@RequestBody UpdateAccountRequest body, HttpSession session) {
+<span class="fc" id="L116">        Long id = (Long) session.getAttribute(&quot;userId&quot;);</span>
+<span class="fc bfc" id="L117" title="All 2 branches covered.">        if (id == null) return ResponseEntity.status(401).body(Map.of(&quot;error&quot;, &quot;Not authenticated&quot;));</span>
+<span class="fc" id="L118">        return ResponseEntity.ok(authService.updateAccount(id, body));</span>
+    }
+
+    @DeleteMapping(&quot;/account&quot;)
+    public ResponseEntity&lt;?&gt; deleteAccount(HttpSession session) {
+<span class="fc" id="L123">        Long id = (Long) session.getAttribute(&quot;userId&quot;);</span>
+<span class="fc bfc" id="L124" title="All 2 branches covered.">        if (id == null) return ResponseEntity.status(401).body(Map.of(&quot;error&quot;, &quot;Not authenticated&quot;));</span>
+<span class="fc" id="L125">        authService.deleteAccount(id);</span>
+<span class="fc" id="L126">        session.invalidate();</span>
+<span class="fc" id="L127">        return ResponseEntity.ok(Map.of(&quot;message&quot;, &quot;Account deleted&quot;));</span>
+    }
+
+    @ExceptionHandler(LoginCodeService.RateLimitException.class)
+    public ResponseEntity&lt;?&gt; rateLimit(LoginCodeService.RateLimitException e) {
+<span class="nc" id="L132">        return ResponseEntity.status(429).header(&quot;Retry-After&quot;, &quot;60&quot;).body(Map.of(&quot;error&quot;, e.getMessage()));</span>
+    }
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity&lt;?&gt; badRequest(IllegalArgumentException e) {
+<span class="fc" id="L136">        return ResponseEntity.badRequest().body(Map.of(&quot;error&quot;, e.getMessage()));</span>
+    }
+    @ExceptionHandler(IllegalStateException.class)
+    public ResponseEntity&lt;?&gt; serviceUnavailable(IllegalStateException e) {
+<span class="fc" id="L140">        return ResponseEntity.status(503).body(Map.of(&quot;error&quot;, e.getMessage()));</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

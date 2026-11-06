@@ -1,0 +1,182 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>FriendshipService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">demo</a> &gt; <a href="index.source.html" class="el_package">com.example.demo.service</a> &gt; <span class="el_source">FriendshipService.java</span></div><h1>FriendshipService.java</h1><pre class="source lang-java linenums">package com.example.demo.service;
+
+import com.example.demo.model.Friendship;
+import com.example.demo.model.User;
+import com.example.demo.repository.FriendshipRepository;
+import com.example.demo.repository.UserRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+public class FriendshipService {
+
+    private final FriendshipRepository friendshipRepository;
+    private final UserRepository userRepository;
+    private final NotificationService notificationService;
+
+    private void populate(Friendship f) {
+<span class="fc" id="L23">        User s = f.getSender();</span>
+<span class="fc" id="L24">        f.setSenderId(s.getId());</span>
+<span class="fc" id="L25">        f.setSenderName(s.getName());</span>
+<span class="fc" id="L26">        f.setSenderEmail(s.getEmail());</span>
+<span class="fc" id="L27">        f.setSenderAvatarColor(s.getAvatarColor());</span>
+<span class="fc" id="L28">        f.setSenderProfilePicture(s.getProfilePicture());</span>
+<span class="fc" id="L29">        User r = f.getReceiver();</span>
+<span class="fc" id="L30">        f.setReceiverId(r.getId());</span>
+<span class="fc" id="L31">        f.setReceiverName(r.getName());</span>
+<span class="fc" id="L32">        f.setReceiverEmail(r.getEmail());</span>
+<span class="fc" id="L33">        f.setReceiverAvatarColor(r.getAvatarColor());</span>
+<span class="fc" id="L34">        f.setReceiverProfilePicture(r.getProfilePicture());</span>
+<span class="fc" id="L35">    }</span>
+
+    public List&lt;Map&lt;String, Object&gt;&gt; getFriends(Long userId) {
+<span class="fc" id="L38">        return friendshipRepository.findAcceptedFriendships(userId).stream().map(f -&gt; {</span>
+<span class="fc" id="L39">            populate(f);</span>
+<span class="fc" id="L40">            boolean iAmSender = f.getSenderId().equals(userId);</span>
+<span class="fc" id="L41">            return Map.&lt;String, Object&gt;of(</span>
+<span class="fc" id="L42">                &quot;friendshipId&quot;, f.getId(),</span>
+<span class="fc bfc" id="L43" title="All 2 branches covered.">                &quot;friendId&quot;, iAmSender ? f.getReceiverId() : f.getSenderId(),</span>
+<span class="fc bfc" id="L44" title="All 2 branches covered.">                &quot;name&quot;, iAmSender ? f.getReceiverName() : f.getSenderName(),</span>
+<span class="fc bfc" id="L45" title="All 2 branches covered.">                &quot;email&quot;, iAmSender ? f.getReceiverEmail() : f.getSenderEmail(),</span>
+<span class="fc bfc" id="L46" title="All 2 branches covered.">                &quot;avatarColor&quot;, String.valueOf(iAmSender ? f.getReceiverAvatarColor() : f.getSenderAvatarColor()),</span>
+<span class="fc bfc" id="L47" title="All 2 branches covered.">                &quot;profilePicture&quot;, String.valueOf(iAmSender ? f.getReceiverProfilePicture() : f.getSenderProfilePicture()),</span>
+<span class="fc" id="L48">                &quot;since&quot;, f.getCreatedAt().toString()</span>
+            );
+<span class="fc" id="L50">        }).collect(Collectors.toList());</span>
+    }
+
+    public List&lt;Friendship&gt; getPendingReceived(Long userId) {
+<span class="fc" id="L54">        List&lt;Friendship&gt; list = friendshipRepository.findPendingReceived(userId);</span>
+<span class="fc" id="L55">        list.forEach(this::populate);</span>
+<span class="fc" id="L56">        return list;</span>
+    }
+
+    public List&lt;Friendship&gt; getPendingSent(Long userId) {
+<span class="fc" id="L60">        List&lt;Friendship&gt; list = friendshipRepository.findPendingSent(userId);</span>
+<span class="fc" id="L61">        list.forEach(this::populate);</span>
+<span class="fc" id="L62">        return list;</span>
+    }
+
+    public Friendship sendRequest(Long senderId, String receiverEmail) {
+<span class="fc" id="L66">        User sender = userRepository.findById(senderId)</span>
+<span class="fc" id="L67">                .orElseThrow(() -&gt; new IllegalStateException(&quot;User not found&quot;));</span>
+<span class="fc bfc" id="L68" title="All 2 branches covered.">        if (sender.getEmail().equalsIgnoreCase(receiverEmail)) {</span>
+<span class="fc" id="L69">            throw new IllegalArgumentException(&quot;You can't add yourself as a friend&quot;);</span>
+        }
+<span class="fc" id="L71">        User receiver = userRepository.findByEmail(receiverEmail)</span>
+<span class="fc" id="L72">                .orElseThrow(() -&gt; new IllegalArgumentException(&quot;No user found with that email&quot;));</span>
+
+<span class="fc" id="L74">        var existing = friendshipRepository.findBetween(senderId, receiver.getId());</span>
+<span class="fc bfc" id="L75" title="All 2 branches covered.">        if (existing.isPresent()) {</span>
+<span class="fc" id="L76">            Friendship f = existing.get();</span>
+<span class="fc bfc" id="L77" title="All 2 branches covered.">            if (&quot;ACCEPTED&quot;.equals(f.getStatus())) {</span>
+<span class="fc" id="L78">                throw new IllegalArgumentException(&quot;You're already friends&quot;);</span>
+            }
+<span class="fc bfc" id="L80" title="All 2 branches covered.">            if (&quot;PENDING&quot;.equals(f.getStatus())) {</span>
+<span class="fc bfc" id="L81" title="All 2 branches covered.">                if (f.getSender().getId().equals(senderId)) {</span>
+<span class="fc" id="L82">                    throw new IllegalArgumentException(&quot;Friend request already sent&quot;);</span>
+                }
+<span class="fc" id="L84">                f.setStatus(&quot;ACCEPTED&quot;);</span>
+<span class="fc" id="L85">                friendshipRepository.save(f);</span>
+<span class="fc" id="L86">                populate(f);</span>
+<span class="fc" id="L87">                return f;</span>
+            }
+<span class="pc bpc" id="L89" title="1 of 2 branches missed.">            if (&quot;DECLINED&quot;.equals(f.getStatus())) {</span>
+<span class="fc" id="L90">                f.setSender(sender);</span>
+<span class="fc" id="L91">                f.setReceiver(receiver);</span>
+<span class="fc" id="L92">                f.setStatus(&quot;PENDING&quot;);</span>
+<span class="fc" id="L93">                f.setCreatedAt(java.time.LocalDateTime.now());</span>
+<span class="fc" id="L94">                friendshipRepository.save(f);</span>
+<span class="fc" id="L95">                populate(f);</span>
+<span class="fc" id="L96">                return f;</span>
+            }
+        }
+
+<span class="fc" id="L100">        Friendship f = Friendship.builder().sender(sender).receiver(receiver).build();</span>
+<span class="fc" id="L101">        friendshipRepository.save(f);</span>
+<span class="fc" id="L102">        notificationService.notifyUser(receiver, null, &quot;FRIEND_REQUEST&quot;, sender.getName() + &quot; sent you a friend request&quot;);</span>
+<span class="fc" id="L103">        populate(f);</span>
+<span class="fc" id="L104">        return f;</span>
+    }
+
+    public Friendship acceptRequest(Long friendshipId, Long userId) {
+<span class="fc" id="L108">        Friendship f = friendshipRepository.findById(friendshipId)</span>
+<span class="fc" id="L109">                .orElseThrow(() -&gt; new IllegalArgumentException(&quot;Request not found&quot;));</span>
+<span class="fc bfc" id="L110" title="All 2 branches covered.">        if (!f.getReceiver().getId().equals(userId)) {</span>
+<span class="fc" id="L111">            throw new IllegalArgumentException(&quot;Not your request to accept&quot;);</span>
+        }
+<span class="fc bfc" id="L113" title="All 2 branches covered.">        if (!&quot;PENDING&quot;.equals(f.getStatus())) {</span>
+<span class="fc" id="L114">            throw new IllegalArgumentException(&quot;Request is no longer pending&quot;);</span>
+        }
+<span class="fc" id="L116">        f.setStatus(&quot;ACCEPTED&quot;);</span>
+<span class="fc" id="L117">        friendshipRepository.save(f);</span>
+<span class="fc" id="L118">        populate(f);</span>
+<span class="fc" id="L119">        return f;</span>
+    }
+
+    public Friendship declineRequest(Long friendshipId, Long userId) {
+<span class="fc" id="L123">        Friendship f = friendshipRepository.findById(friendshipId)</span>
+<span class="pc" id="L124">                .orElseThrow(() -&gt; new IllegalArgumentException(&quot;Request not found&quot;));</span>
+<span class="fc bfc" id="L125" title="All 2 branches covered.">        if (!f.getReceiver().getId().equals(userId)) {</span>
+<span class="fc" id="L126">            throw new IllegalArgumentException(&quot;Not your request to decline&quot;);</span>
+        }
+<span class="fc bfc" id="L128" title="All 2 branches covered.">        if (!&quot;PENDING&quot;.equals(f.getStatus())) {</span>
+<span class="fc" id="L129">            throw new IllegalArgumentException(&quot;Request is no longer pending&quot;);</span>
+        }
+<span class="fc" id="L131">        f.setStatus(&quot;DECLINED&quot;);</span>
+<span class="fc" id="L132">        friendshipRepository.save(f);</span>
+<span class="fc" id="L133">        populate(f);</span>
+<span class="fc" id="L134">        return f;</span>
+    }
+
+    public void removeFriend(Long friendshipId, Long userId) {
+<span class="fc" id="L138">        Friendship f = friendshipRepository.findById(friendshipId)</span>
+<span class="fc" id="L139">                .orElseThrow(() -&gt; new IllegalArgumentException(&quot;Friendship not found&quot;));</span>
+<span class="fc bfc" id="L140" title="All 4 branches covered.">        if (!f.getSender().getId().equals(userId) &amp;&amp; !f.getReceiver().getId().equals(userId)) {</span>
+<span class="fc" id="L141">            throw new IllegalArgumentException(&quot;Not your friendship&quot;);</span>
+        }
+<span class="fc" id="L143">        friendshipRepository.delete(f);</span>
+<span class="fc" id="L144">    }</span>
+
+    public void cancelRequest(Long friendshipId, Long userId) {
+<span class="fc" id="L147">        Friendship f = friendshipRepository.findById(friendshipId)</span>
+<span class="pc" id="L148">                .orElseThrow(() -&gt; new IllegalArgumentException(&quot;Request not found&quot;));</span>
+<span class="fc bfc" id="L149" title="All 2 branches covered.">        if (!f.getSender().getId().equals(userId)) {</span>
+<span class="fc" id="L150">            throw new IllegalArgumentException(&quot;Not your request to cancel&quot;);</span>
+        }
+<span class="fc bfc" id="L152" title="All 2 branches covered.">        if (!&quot;PENDING&quot;.equals(f.getStatus())) {</span>
+<span class="fc" id="L153">            throw new IllegalArgumentException(&quot;Request is no longer pending&quot;);</span>
+        }
+<span class="fc" id="L155">        friendshipRepository.delete(f);</span>
+<span class="fc" id="L156">    }</span>
+
+    public List&lt;Map&lt;String, Object&gt;&gt; searchUsers(String query, Long currentUserId) {
+<span class="fc bfc" id="L159" title="All 4 branches covered.">        if (query == null || query.trim().length() &lt; 2) return List.of();</span>
+<span class="fc" id="L160">        return userRepository.searchByNameOrEmail(query.trim()).stream()</span>
+<span class="fc bfc" id="L161" title="All 2 branches covered.">                .filter(u -&gt; !u.getId().equals(currentUserId))</span>
+<span class="fc" id="L162">                .limit(10)</span>
+<span class="fc" id="L163">                .map(u -&gt; {</span>
+<span class="fc" id="L164">                    var friendship = friendshipRepository.findBetween(currentUserId, u.getId());</span>
+<span class="fc" id="L165">                    String friendStatus = friendship.map(Friendship::getStatus).orElse(null);</span>
+<span class="fc" id="L166">                    Long friendshipId = friendship.map(Friendship::getId).orElse(null);</span>
+<span class="fc" id="L167">                    Boolean iAmSender = friendship.map(f -&gt; f.getSender().getId().equals(currentUserId)).orElse(null);</span>
+<span class="fc" id="L168">                    return Map.&lt;String, Object&gt;of(</span>
+<span class="fc" id="L169">                        &quot;id&quot;, u.getId(),</span>
+<span class="fc" id="L170">                        &quot;name&quot;, u.getName(),</span>
+<span class="fc" id="L171">                        &quot;email&quot;, u.getEmail(),</span>
+<span class="fc" id="L172">                        &quot;avatarColor&quot;, String.valueOf(u.getAvatarColor()),</span>
+<span class="fc" id="L173">                        &quot;profilePicture&quot;, String.valueOf(u.getProfilePicture()),</span>
+<span class="fc" id="L174">                        &quot;friendStatus&quot;, String.valueOf(friendStatus),</span>
+<span class="fc" id="L175">                        &quot;friendshipId&quot;, String.valueOf(friendshipId),</span>
+<span class="fc" id="L176">                        &quot;iAmSender&quot;, String.valueOf(iAmSender)</span>
+                    );
+                })
+<span class="fc" id="L179">                .collect(Collectors.toList());</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

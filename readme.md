@@ -143,3 +143,8 @@ RESEND_FROM='TripDump <uni-proj@bittool.ai>'
 DEMO_DATA=true
 PORT=8080
 ~~~
+
+## Unit Test Coverage
+
+The JUnit tests and JaCoCo coverage report are included in this submission.
+Open the [HTML coverage report](TripDump/docs/coverage/html/index.html) to inspect instruction and branch coverage.

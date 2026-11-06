@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TripAccessInterceptor.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">demo</a> &gt; <a href="index.source.html" class="el_package">com.example.demo.config</a> &gt; <span class="el_source">TripAccessInterceptor.java</span></div><h1>TripAccessInterceptor.java</h1><pre class="source lang-java linenums">package com.example.demo.config;
+
+import com.example.demo.repository.ExpenseRepository;
+import com.example.demo.repository.ExpenseShareRepository;
+import com.example.demo.repository.ItineraryStopRepository;
+import com.example.demo.repository.TripMemberRepository;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+import org.springframework.web.servlet.HandlerInterceptor;
+import org.springframework.web.servlet.HandlerMapping;
+
+import java.net.URI;
+import java.util.Map;
+
+@Component
+@RequiredArgsConstructor
+public class TripAccessInterceptor implements HandlerInterceptor {
+    private final TripMemberRepository members;
+    private final ItineraryStopRepository stops;
+    private final ExpenseRepository expenses;
+    private final ExpenseShareRepository shares;
+
+    @Override
+    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
+<span class="fc bfc" id="L28" title="All 6 branches covered.">        boolean write = !request.getMethod().equals(&quot;GET&quot;) &amp;&amp; !request.getMethod().equals(&quot;HEAD&quot;) &amp;&amp; !request.getMethod().equals(&quot;OPTIONS&quot;);</span>
+<span class="fc bfc" id="L29" title="All 4 branches covered.">        if (write &amp;&amp; request.getHeader(&quot;Origin&quot;) != null) {</span>
+            try {
+<span class="fc" id="L31">                URI origin = URI.create(request.getHeader(&quot;Origin&quot;));</span>
+<span class="fc bfc" id="L32" title="All 4 branches covered.">                int port = origin.getPort() &lt; 0 ? (&quot;https&quot;.equals(origin.getScheme()) ? 443 : 80) : origin.getPort();</span>
+<span class="fc bfc" id="L33" title="All 4 branches covered.">                if (!request.getServerName().equalsIgnoreCase(origin.getHost()) || request.getServerPort() != port</span>
+<span class="pc bpc" id="L34" title="1 of 2 branches missed.">                        || !request.getScheme().equals(origin.getScheme())) return reject(response, 403, &quot;This request must come from TripDump.&quot;);</span>
+<span class="fc" id="L35">            } catch (IllegalArgumentException e) { return reject(response, 403, &quot;Invalid request origin.&quot;); }</span>
+        }
+
+        // Use the same normalized route and decoded variables as Spring's controller dispatch.
+        // Raw URIs differ for percent encoding, matrix parameters, and servlet context paths.
+<span class="fc" id="L40">        Object matchedPattern = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);</span>
+<span class="fc bfc" id="L41" title="All 2 branches covered.">        if (matchedPattern == null) return reject(response, 404, &quot;API endpoint not found.&quot;);</span>
+<span class="fc" id="L42">        String route = matchedPattern.toString();</span>
+<span class="fc bfc" id="L43" title="All 2 branches covered.">        if (route.startsWith(&quot;/api/auth/&quot;)) return true;</span>
+<span class="fc" id="L44">        HttpSession session = request.getSession(false);</span>
+<span class="fc bfc" id="L45" title="All 2 branches covered.">        Object sessionUser = session == null ? null : session.getAttribute(&quot;userId&quot;);</span>
+<span class="fc bfc" id="L46" title="All 2 branches covered.">        if (!(sessionUser instanceof Long userId)) return reject(response, 401, &quot;Please sign in to continue.&quot;);</span>
+<span class="fc bfc" id="L47" title="All 2 branches covered.">        if (!route.startsWith(&quot;/api/trips&quot;)) return true;</span>
+
+<span class="fc" id="L49">        Object mappedVariables = request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE);</span>
+<span class="fc bfc" id="L50" title="All 2 branches covered.">        Map&lt;?, ?&gt; variables = mappedVariables instanceof Map&lt;?, ?&gt; map ? map : Map.of();</span>
+        try {
+<span class="fc bfc" id="L52" title="All 2 branches covered.">            Long pathTripId = route.startsWith(&quot;/api/trips/{id}&quot;) ? requiredId(variables, &quot;id&quot;) : null;</span>
+<span class="fc" id="L53">            Long resourceTripId = null;</span>
+<span class="fc" id="L54">            boolean resourceWriteNeedsEditor = false;</span>
+<span class="pc bpc" id="L55" title="1 of 6 branches missed.">            if (route.contains(&quot;/itinerary/&quot;) &amp;&amp; (variables.containsKey(&quot;stopId&quot;) || variables.containsKey(&quot;itemId&quot;))) {</span>
+<span class="fc bfc" id="L56" title="All 2 branches covered.">                Long stopId = requiredId(variables, variables.containsKey(&quot;stopId&quot;) ? &quot;stopId&quot; : &quot;itemId&quot;);</span>
+<span class="fc" id="L57">                var stop = stops.findById(stopId);</span>
+<span class="fc bfc" id="L58" title="All 2 branches covered.">                if (stop.isEmpty()) return reject(response, 404, &quot;Activity not found.&quot;);</span>
+<span class="fc" id="L59">                resourceTripId = stop.get().getTrip().getId();</span>
+<span class="fc" id="L60">                resourceWriteNeedsEditor = true;</span>
+<span class="fc bfc" id="L61" title="All 4 branches covered.">            } else if (route.startsWith(&quot;/api/trips/expenses/&quot;) &amp;&amp; variables.containsKey(&quot;expenseId&quot;)) {</span>
+<span class="fc" id="L62">                var expense = expenses.findById(requiredId(variables, &quot;expenseId&quot;));</span>
+<span class="fc bfc" id="L63" title="All 2 branches covered.">                if (expense.isEmpty()) return reject(response, 404, &quot;Expense not found.&quot;);</span>
+<span class="fc" id="L64">                resourceTripId = expense.get().getTrip().getId();</span>
+<span class="fc" id="L65">                resourceWriteNeedsEditor = true;</span>
+<span class="pc bpc" id="L66" title="1 of 4 branches missed.">            } else if (route.startsWith(&quot;/api/trips/expenses/shares/&quot;) &amp;&amp; variables.containsKey(&quot;shareId&quot;)) {</span>
+<span class="fc" id="L67">                var share = shares.findById(requiredId(variables, &quot;shareId&quot;));</span>
+<span class="fc bfc" id="L68" title="All 2 branches covered.">                if (share.isEmpty()) return reject(response, 404, &quot;Expense share not found.&quot;);</span>
+<span class="fc" id="L69">                resourceTripId = share.get().getExpense().getTrip().getId();</span>
+<span class="fc" id="L70">                resourceWriteNeedsEditor = true;</span>
+            }
+<span class="fc bfc" id="L72" title="All 6 branches covered.">            if (pathTripId != null &amp;&amp; resourceTripId != null &amp;&amp; !pathTripId.equals(resourceTripId)) {</span>
+<span class="fc" id="L73">                return reject(response, 404, &quot;Activity not found in this trip.&quot;);</span>
+            }
+<span class="fc bfc" id="L75" title="All 2 branches covered.">            Long tripId = resourceTripId != null ? resourceTripId : pathTripId;</span>
+<span class="fc bfc" id="L76" title="All 2 branches covered.">            if (tripId == null) return true;</span>
+<span class="fc" id="L77">            var membership = members.findByTripIdAndUserId(tripId, userId);</span>
+<span class="fc bfc" id="L78" title="All 2 branches covered.">            if (membership.isEmpty()) return reject(response, 403, &quot;You are not a member of this trip.&quot;);</span>
+<span class="fc bfc" id="L79" title="All 6 branches covered.">            if (write &amp;&amp; route.equals(&quot;/api/trips/{id}&quot;) &amp;&amp; !&quot;OWNER&quot;.equals(membership.get().getRole())) {</span>
+<span class="fc" id="L80">                return reject(response, 403, &quot;Only the trip owner can change trip details.&quot;);</span>
+            }
+<span class="fc bfc" id="L82" title="All 6 branches covered.">            boolean changesContent = resourceWriteNeedsEditor || route.contains(&quot;/stops&quot;) || route.contains(&quot;/itinerary&quot;)</span>
+<span class="fc bfc" id="L83" title="All 8 branches covered.">                    || route.contains(&quot;/starter-pack&quot;) || route.contains(&quot;/inspirations&quot;) || route.contains(&quot;/expenses&quot;) || route.endsWith(&quot;/toggle-owed&quot;);</span>
+<span class="fc bfc" id="L84" title="All 6 branches covered.">            if (write &amp;&amp; changesContent &amp;&amp; &quot;VIEWER&quot;.equals(membership.get().getRole())) {</span>
+<span class="fc" id="L85">                return reject(response, 403, &quot;View-only members cannot change trip content.&quot;);</span>
+            }
+<span class="fc" id="L87">            return true;</span>
+<span class="fc" id="L88">        } catch (IllegalArgumentException e) {</span>
+<span class="fc" id="L89">            return reject(response, 400, &quot;Invalid resource identifier.&quot;);</span>
+        }
+    }
+
+    private static Long requiredId(Map&lt;?, ?&gt; variables, String name) {
+<span class="fc" id="L94">        Object value = variables.get(name);</span>
+<span class="fc bfc" id="L95" title="All 2 branches covered.">        if (value == null) throw new IllegalArgumentException(&quot;Missing identifier&quot;);</span>
+<span class="fc" id="L96">        long id = Long.parseLong(value.toString());</span>
+<span class="fc bfc" id="L97" title="All 2 branches covered.">        if (id &lt;= 0) throw new IllegalArgumentException(&quot;Invalid identifier&quot;);</span>
+<span class="fc" id="L98">        return id;</span>
+    }
+
+    private boolean reject(HttpServletResponse response, int status, String message) throws Exception {
+<span class="fc" id="L102">        response.setStatus(status);</span>
+<span class="fc" id="L103">        response.setContentType(&quot;application/json&quot;);</span>
+<span class="fc" id="L104">        response.getWriter().write(&quot;{\&quot;error\&quot;:\&quot;&quot; + message + &quot;\&quot;}&quot;);</span>
+<span class="fc" id="L105">        return false;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

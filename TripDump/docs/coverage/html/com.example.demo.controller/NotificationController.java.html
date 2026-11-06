@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>NotificationController.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">demo</a> &gt; <a href="index.source.html" class="el_package">com.example.demo.controller</a> &gt; <span class="el_source">NotificationController.java</span></div><h1>NotificationController.java</h1><pre class="source lang-java linenums">package com.example.demo.controller;
+
+import com.example.demo.service.NotificationService;
+import jakarta.servlet.http.HttpSession;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+import java.util.Map;
+
+@RestController
+@RequestMapping(&quot;/api/notifications&quot;)
+@RequiredArgsConstructor
+public class NotificationController {
+
+    private final NotificationService notificationService;
+
+    private Long getUserId(HttpSession session) {
+<span class="fc" id="L18">        Long userId = (Long) session.getAttribute(&quot;userId&quot;);</span>
+<span class="fc bfc" id="L19" title="All 2 branches covered.">        if (userId == null) throw new IllegalStateException(&quot;Not authenticated&quot;);</span>
+<span class="fc" id="L20">        return userId;</span>
+    }
+
+    @GetMapping
+    public ResponseEntity&lt;?&gt; getNotifications(HttpSession session) {
+        try {
+<span class="fc" id="L26">            Long userId = getUserId(session);</span>
+<span class="fc" id="L27">            return ResponseEntity.ok(Map.of(</span>
+<span class="fc" id="L28">                &quot;notifications&quot;, notificationService.getNotifications(userId),</span>
+<span class="fc" id="L29">                &quot;unreadCount&quot;, notificationService.getUnreadCount(userId)</span>
+            ));
+<span class="fc" id="L31">        } catch (IllegalStateException e) {</span>
+<span class="fc" id="L32">            return ResponseEntity.status(401).body(Map.of(&quot;error&quot;, e.getMessage()));</span>
+        }
+    }
+
+    @PostMapping(&quot;/{notifId}/read&quot;)
+    public ResponseEntity&lt;?&gt; markNotificationRead(@PathVariable Long notifId, HttpSession session) {
+        try {
+<span class="fc" id="L39">            notificationService.markRead(notifId, getUserId(session));</span>
+<span class="fc" id="L40">            return ResponseEntity.ok(Map.of(&quot;message&quot;, &quot;Marked read&quot;));</span>
+<span class="fc" id="L41">        } catch (IllegalStateException e) {</span>
+<span class="fc" id="L42">            return ResponseEntity.status(401).body(Map.of(&quot;error&quot;, e.getMessage()));</span>
+        }
+    }
+
+    @PostMapping(&quot;/read-all&quot;)
+    public ResponseEntity&lt;?&gt; markAllRead(HttpSession session) {
+        try {
+<span class="fc" id="L49">            notificationService.markAllRead(getUserId(session));</span>
+<span class="fc" id="L50">            return ResponseEntity.ok(Map.of(&quot;message&quot;, &quot;All marked read&quot;));</span>
+<span class="fc" id="L51">        } catch (IllegalStateException e) {</span>
+<span class="fc" id="L52">            return ResponseEntity.status(401).body(Map.of(&quot;error&quot;, e.getMessage()));</span>
+        }
+    }
+
+    @DeleteMapping
+    public ResponseEntity&lt;?&gt; clearAll(HttpSession session) {
+        try {
+<span class="fc" id="L59">            notificationService.clearAll(getUserId(session));</span>
+<span class="fc" id="L60">            return ResponseEntity.ok(Map.of(&quot;message&quot;, &quot;All notifications cleared&quot;));</span>
+<span class="fc" id="L61">        } catch (IllegalStateException e) {</span>
+<span class="fc" id="L62">            return ResponseEntity.status(401).body(Map.of(&quot;error&quot;, e.getMessage()));</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

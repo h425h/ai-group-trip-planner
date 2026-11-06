@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>LoginAttemptLimiter.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">demo</a> &gt; <a href="index.source.html" class="el_package">com.example.demo.service</a> &gt; <span class="el_source">LoginAttemptLimiter.java</span></div><h1>LoginAttemptLimiter.java</h1><pre class="source lang-java linenums">package com.example.demo.service;
+
+import org.springframework.stereotype.Service;
+
+import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.Map;
+
+/** In-memory limit on unsuccessful password logins; suitable for the single-server deployment. */
+@Service
+<span class="fc" id="L13">public class LoginAttemptLimiter {</span>
+    private static final int MAX_ACCOUNT_ATTEMPTS = 8;
+    private static final int MAX_CLIENT_ATTEMPTS = 30;
+    private static final long WINDOW_SECONDS = 15 * 60;
+<span class="fc" id="L17">    private final Map&lt;String, Deque&lt;Instant&gt;&gt; byEmail = new HashMap&lt;&gt;();</span>
+<span class="fc" id="L18">    private final Map&lt;String, Deque&lt;Instant&gt;&gt; byClient = new HashMap&lt;&gt;();</span>
+
+    private static String emailKey(String email) {
+<span class="pc bpc" id="L21" title="1 of 2 branches missed.">        return email == null ? &quot;&quot; : email.trim().toLowerCase(java.util.Locale.ROOT);</span>
+    }
+    private static String clientKey(String client) {
+<span class="pc bpc" id="L24" title="1 of 2 branches missed.">        return client == null ? &quot;unknown&quot; : client;</span>
+    }
+    private static void prune(Map&lt;String, Deque&lt;Instant&gt;&gt; entries, Instant now) {
+<span class="fc" id="L27">        entries.values().forEach(attempts -&gt; {</span>
+<span class="pc bpc" id="L28" title="2 of 4 branches missed.">            while (!attempts.isEmpty() &amp;&amp; !attempts.getFirst().plusSeconds(WINDOW_SECONDS).isAfter(now)) attempts.removeFirst();</span>
+<span class="fc" id="L29">        });</span>
+<span class="fc" id="L30">        entries.entrySet().removeIf(entry -&gt; entry.getValue().isEmpty());</span>
+<span class="fc" id="L31">    }</span>
+
+    public synchronized void check(String email, String client) {
+<span class="fc" id="L34">        Instant now = Instant.now();</span>
+<span class="fc" id="L35">        prune(byEmail, now);</span>
+<span class="fc" id="L36">        prune(byClient, now);</span>
+<span class="fc bfc" id="L37" title="All 2 branches covered.">        if (byEmail.getOrDefault(emailKey(email), new ArrayDeque&lt;&gt;()).size() &gt;= MAX_ACCOUNT_ATTEMPTS</span>
+<span class="fc bfc" id="L38" title="All 2 branches covered.">                || byClient.getOrDefault(clientKey(client), new ArrayDeque&lt;&gt;()).size() &gt;= MAX_CLIENT_ATTEMPTS) {</span>
+<span class="fc" id="L39">            throw new LoginCodeService.RateLimitException(&quot;Too many sign-in attempts. Try again later.&quot;);</span>
+        }
+<span class="fc" id="L41">    }</span>
+
+    public synchronized void failed(String email, String client) {
+<span class="fc" id="L44">        Instant now = Instant.now();</span>
+<span class="fc" id="L45">        prune(byEmail, now);</span>
+<span class="fc" id="L46">        prune(byClient, now);</span>
+<span class="fc" id="L47">        byEmail.computeIfAbsent(emailKey(email), key -&gt; new ArrayDeque&lt;&gt;()).add(now);</span>
+<span class="fc" id="L48">        byClient.computeIfAbsent(clientKey(client), key -&gt; new ArrayDeque&lt;&gt;()).add(now);</span>
+<span class="fc" id="L49">    }</span>
+
+    public synchronized void succeeded(String email) {
+<span class="fc" id="L52">        byEmail.remove(emailKey(email));</span>
+<span class="fc" id="L53">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

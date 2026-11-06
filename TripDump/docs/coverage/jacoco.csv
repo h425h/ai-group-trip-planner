@@ -1,0 +1,68 @@
+GROUP,PACKAGE,CLASS,INSTRUCTION_MISSED,INSTRUCTION_COVERED,BRANCH_MISSED,BRANCH_COVERED,LINE_MISSED,LINE_COVERED,COMPLEXITY_MISSED,COMPLEXITY_COVERED,METHOD_MISSED,METHOD_COVERED
+demo,com.example.demo.service,UploadedMediaAccess,30,77,4,6,4,11,4,8,2,5
+demo,com.example.demo.service,VoteService,0,128,1,9,0,19,1,11,0,7
+demo,com.example.demo.service,MembershipService,20,187,0,10,0,42,4,13,4,8
+demo,com.example.demo.service,DestinationService.City,0,36,0,0,0,1,0,1,0,1
+demo,com.example.demo.service,PasswordResetService.Challenge,0,12,0,0,0,5,0,1,0,1
+demo,com.example.demo.service,AuthService,12,352,5,57,0,72,7,35,2,9
+demo,com.example.demo.service,NotificationService,0,141,1,11,0,37,1,14,0,9
+demo,com.example.demo.service,LoginCodeService.RateLimitException,0,4,0,0,0,1,0,1,0,1
+demo,com.example.demo.service,PasswordResetService,26,281,12,24,3,46,13,15,1,9
+demo,com.example.demo.service,EmailService,15,128,2,12,5,27,3,8,1,3
+demo,com.example.demo.service,LoginCodeService.Challenge,0,12,0,0,0,1,0,1,0,1
+demo,com.example.demo.service,GeminiService,10,1186,23,157,2,177,23,95,0,22
+demo,com.example.demo.service,AiResponseFormat,13,557,13,68,1,78,13,36,0,7
+demo,com.example.demo.service,TripExperienceService,6,556,3,79,0,67,4,51,1,13
+demo,com.example.demo.service,LegacyUploadMigration,0,256,0,28,0,33,0,20,0,6
+demo,com.example.demo.service,DestinationService,7,177,3,25,2,19,3,25,0,14
+demo,com.example.demo.service,DestinationService.Catalog,0,9,0,0,0,1,0,1,0,1
+demo,com.example.demo.service,DayQuickActionService,47,936,29,118,2,142,32,57,3,12
+demo,com.example.demo.service,GeminiService.Content,0,6,0,0,0,1,0,1,0,1
+demo,com.example.demo.service,CalendarService,4,499,4,48,0,94,4,29,0,7
+demo,com.example.demo.service,ExpenseService,33,773,7,105,3,127,10,65,3,16
+demo,com.example.demo.service,DestinationService.Attraction,0,30,0,0,0,1,0,1,0,1
+demo,com.example.demo.service,GeminiOverloadedException,0,4,0,0,0,2,0,1,0,1
+demo,com.example.demo.service,TripService,283,4266,67,485,15,726,87,276,26,61
+demo,com.example.demo.service,DayQuickActionService.Preview,0,24,0,0,0,1,0,1,0,1
+demo,com.example.demo.service,GeminiService.Part,0,6,0,0,0,1,0,1,0,1
+demo,com.example.demo.service,DayQuickActionService.new TypeReference() {...},0,3,0,0,0,1,0,1,0,1
+demo,com.example.demo.service,FriendshipService,10,542,1,43,0,115,3,39,2,18
+demo,com.example.demo.service,LoginCodeService,8,394,6,46,1,60,6,34,0,14
+demo,com.example.demo.service,OpenAiService,27,510,21,72,7,78,21,37,0,10
+demo,com.example.demo.service,DayQuickActionService.Original,0,39,0,0,0,1,0,1,0,1
+demo,com.example.demo.service,TripExperienceService.StarterPackRequest,0,15,0,0,0,1,0,1,0,1
+demo,com.example.demo.service,TripExperienceService.StarterPackResult,0,12,0,0,0,1,0,1,0,1
+demo,com.example.demo.service,DestinationService.Photo,0,18,0,0,0,1,0,1,0,1
+demo,com.example.demo.service,GeminiService.GeminiRequest,0,18,0,0,0,3,0,2,0,2
+demo,com.example.demo.service,DestinationService.Country,0,12,0,0,0,1,0,1,0,1
+demo,com.example.demo.service,LoginAttemptLimiter,8,138,4,8,0,25,4,13,0,11
+demo,com.example.demo.service,DayQuickActionService.Change,0,9,0,0,0,1,0,1,0,1
+demo,com.example.demo.service,DayQuickActionService.Choice,0,30,0,0,0,1,0,1,0,1
+demo,com.example.demo.service,TripService.new TypeReference() {...},0,3,0,0,0,1,0,1,0,1
+demo,com.example.demo.service,AiServiceException,0,4,0,0,0,2,0,1,0,1
+demo,com.example.demo.service,TripService.new TypeReference() {...},0,3,0,0,0,1,0,1,0,1
+demo,com.example.demo.service,TripService.new TypeReference() {...},0,3,0,0,0,1,0,1,0,1
+demo,com.example.demo.service,TripService.new TypeReference() {...},0,3,0,0,0,1,0,1,0,1
+demo,com.example.demo.service,TripService.new TypeReference() {...},0,3,0,0,0,1,0,1,0,1
+demo,com.example.demo.service,TripService.new TypeReference() {...},0,3,0,0,0,1,0,1,0,1
+demo,com.example.demo.controller,UploadController,5,319,3,31,2,47,3,17,0,3
+demo,com.example.demo.controller,CustomErrorController,1,57,1,9,0,15,1,8,0,2
+demo,com.example.demo.controller,TripController,379,2481,43,143,71,444,51,103,8,53
+demo,com.example.demo.controller,FriendshipController,34,206,2,6,8,39,2,10,0,8
+demo,com.example.demo.controller,CsrfController,12,0,0,0,2,0,1,0,1,0
+demo,com.example.demo.controller,TripExperienceController,6,24,1,1,1,3,2,1,1,1
+demo,com.example.demo.controller,NotificationController,0,102,0,2,0,21,0,6,0,5
+demo,com.example.demo.controller,AuthController,24,332,1,9,2,49,3,18,2,14
+demo,com.example.demo.model,UploadedMedia,0,15,0,0,0,6,0,1,0,1
+demo,com.example.demo.model,ItineraryStop,2,7,1,1,0,1,1,1,0,1
+demo,com.example.demo.config,DemoCalendarInitializer,5,270,4,14,0,28,4,7,0,2
+demo,com.example.demo.config,DataInitializer,0,296,0,2,0,39,0,2,0,1
+demo,com.example.demo.config,CsrfInterceptor,0,82,4,14,0,17,4,7,0,2
+demo,com.example.demo.config,WebConfig,0,41,0,0,0,4,0,1,0,1
+demo,com.example.demo.config,DestinationCoverInitializer,1,127,4,8,0,13,4,6,0,4
+demo,com.example.demo.config,CsrfTokenService,6,62,2,2,0,13,2,4,0,4
+demo,com.example.demo.config,AppConfig,0,7,0,0,0,2,0,2,0,2
+demo,com.example.demo.config,SessionVersionInterceptor,2,113,10,16,0,18,10,5,0,2
+demo,com.example.demo.config,TripAccessInterceptor,0,420,3,95,0,60,3,49,0,3
+demo,com.example.demo,DemoApplication,5,3,0,0,2,1,1,1,1,1
+demo,com.example.demo.dto,CustomShareInput,0,9,0,0,0,1,0,1,0,1

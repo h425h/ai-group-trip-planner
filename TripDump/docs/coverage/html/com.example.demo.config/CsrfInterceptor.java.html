@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CsrfInterceptor.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">demo</a> &gt; <a href="index.source.html" class="el_package">com.example.demo.config</a> &gt; <span class="el_source">CsrfInterceptor.java</span></div><h1>CsrfInterceptor.java</h1><pre class="source lang-java linenums">package com.example.demo.config;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+import org.springframework.web.servlet.HandlerInterceptor;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+
+/** Reject unsafe API requests that lack the session's CSRF token. */
+@Component
+@RequiredArgsConstructor
+public class CsrfInterceptor implements HandlerInterceptor {
+    private final CsrfTokenService tokens;
+
+    @Override
+    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
+<span class="fc" id="L21">        String method = request.getMethod();</span>
+<span class="pc bpc" id="L22" title="2 of 6 branches missed.">        if (&quot;GET&quot;.equals(method) || &quot;HEAD&quot;.equals(method) || &quot;OPTIONS&quot;.equals(method)) return true;</span>
+        // Modern browsers send Fetch Metadata. Block cross-site/same-site writes as an additional layer.
+<span class="fc" id="L24">        String site = request.getHeader(&quot;Sec-Fetch-Site&quot;);</span>
+<span class="pc bpc" id="L25" title="1 of 4 branches missed.">        if (&quot;cross-site&quot;.equalsIgnoreCase(site) || &quot;same-site&quot;.equalsIgnoreCase(site)) {</span>
+<span class="fc" id="L26">            return deny(response);</span>
+        }
+<span class="fc" id="L28">        HttpSession session = request.getSession(false);</span>
+<span class="fc bfc" id="L29" title="All 2 branches covered.">        String expected = session == null ? null : tokens.existing(session);</span>
+<span class="fc" id="L30">        String supplied = request.getHeader(&quot;X-CSRF-Token&quot;);</span>
+<span class="pc bpc" id="L31" title="1 of 6 branches missed.">        if (expected == null || supplied == null || !MessageDigest.isEqual(</span>
+<span class="fc" id="L32">                expected.getBytes(StandardCharsets.UTF_8), supplied.getBytes(StandardCharsets.UTF_8))) {</span>
+<span class="fc" id="L33">            return deny(response);</span>
+        }
+<span class="fc" id="L35">        return true;</span>
+    }
+
+    private static boolean deny(HttpServletResponse response) throws Exception {
+<span class="fc" id="L39">        response.setStatus(403);</span>
+<span class="fc" id="L40">        response.setContentType(&quot;application/json&quot;);</span>
+<span class="fc" id="L41">        response.setHeader(&quot;Cache-Control&quot;, &quot;no-store&quot;);</span>
+<span class="fc" id="L42">        response.getWriter().write(&quot;{\&quot;error\&quot;:\&quot;Security token missing or expired. Reload TripDump and try again.\&quot;}&quot;);</span>
+<span class="fc" id="L43">        return false;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

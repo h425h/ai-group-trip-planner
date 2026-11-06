@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>DestinationCoverInitializer.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">demo</a> &gt; <a href="index.source.html" class="el_package">com.example.demo.config</a> &gt; <span class="el_source">DestinationCoverInitializer.java</span></div><h1>DestinationCoverInitializer.java</h1><pre class="source lang-java linenums">package com.example.demo.config;
+
+import com.example.demo.repository.TripRepository;
+import com.example.demo.service.DestinationService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.core.annotation.Order;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Set;
+
+/** Replaces only the application's old stock defaults; uploaded/user-selected covers are preserved. */
+@Component
+@Order(200)
+@RequiredArgsConstructor
+public class DestinationCoverInitializer implements CommandLineRunner {
+    private final TripRepository trips;
+    private final DestinationService destinations;
+<span class="fc" id="L20">    private static final Set&lt;String&gt; LEGACY = Set.of(&quot;1503220317375-aaad61436b1b&quot;, &quot;1476514525535-07fb3b4ae5f1&quot;,</span>
+            &quot;1530789253388-582c481c54b0&quot;, &quot;1488646953014-85cb44e25828&quot;, &quot;1507525428034-b723cf961d3e&quot;,
+            &quot;1469854523086-cc02fe5d8800&quot;, &quot;1433086966358-54859d0ed716&quot;, &quot;1501785888041-af3ef285b470&quot;,
+            &quot;1540959733332-eab4deabeeaf&quot;, &quot;1555993539-1732b0258235&quot;, &quot;1500530855697-b586d89ba3ee&quot;);
+
+    @Override @Transactional
+    public void run(String... args) {
+<span class="fc bfc" id="L27" title="All 2 branches covered.">        for (var trip : trips.findAll()) {</span>
+<span class="fc" id="L28">            String url = trip.getImageUrl();</span>
+<span class="pc bpc" id="L29" title="3 of 6 branches missed.">            if (url != null &amp;&amp; !url.isBlank() &amp;&amp; !url.equals(&quot;/images/custom-destination.svg&quot;)</span>
+<span class="fc bfc" id="L30" title="All 2 branches covered.">                    &amp;&amp; LEGACY.stream().noneMatch(id -&gt; url.startsWith(&quot;https://images.unsplash.com/photo-&quot; + id + &quot;?&quot;))) continue;</span>
+<span class="fc" id="L31">            destinations.findCity(trip.getCity(), trip.getCountry()).ifPresent(city -&gt; {</span>
+<span class="pc bpc" id="L32" title="1 of 2 branches missed.">                if (city.photo() == null) return;</span>
+<span class="fc" id="L33">                trip.setImageUrl(city.photo().url()); trip.setCoverSourceUrl(city.photo().sourceUrl());</span>
+<span class="fc" id="L34">                trip.setCoverCredit(city.photo().credit()); trip.setCoverLicense(city.photo().license());</span>
+<span class="fc" id="L35">                trips.save(trip);</span>
+<span class="fc" id="L36">            });</span>
+<span class="fc" id="L37">        }</span>
+<span class="fc" id="L38">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

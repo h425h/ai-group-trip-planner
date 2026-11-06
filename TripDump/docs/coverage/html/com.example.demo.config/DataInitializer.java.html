@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>DataInitializer.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">demo</a> &gt; <a href="index.source.html" class="el_package">com.example.demo.config</a> &gt; <span class="el_source">DataInitializer.java</span></div><h1>DataInitializer.java</h1><pre class="source lang-java linenums">package com.example.demo.config;
+
+import com.example.demo.model.*;
+import com.example.demo.repository.*;
+import lombok.RequiredArgsConstructor;
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.stereotype.Component;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import java.math.BigDecimal;
+
+@Component
+@org.springframework.core.annotation.Order(0)
+@ConditionalOnProperty(name = &quot;app.demo-data&quot;, havingValue = &quot;true&quot;)
+@RequiredArgsConstructor
+public class DataInitializer implements CommandLineRunner {
+
+    private final UserRepository userRepository;
+    private final TripRepository tripRepository;
+    private final TripMemberRepository tripMemberRepository;
+    private final InspirationRepository inspirationRepository;
+    private final BudgetItemRepository budgetItemRepository;
+    private final BCryptPasswordEncoder passwordEncoder;
+
+    @Override
+    public void run(String... args) {
+<span class="fc bfc" id="L27" title="All 2 branches covered.">        if (userRepository.count() &gt; 0) return;</span>
+
+<span class="fc" id="L29">        User abdul = userRepository.save(User.builder()</span>
+<span class="fc" id="L30">                .name(&quot;Abdul Ababneh&quot;).email(&quot;abdul@example.com&quot;)</span>
+<span class="fc" id="L31">                .password(passwordEncoder.encode(&quot;Demo1234&quot;)).emailVerified(true).build());</span>
+
+<span class="fc" id="L33">        User sam = userRepository.save(User.builder()</span>
+<span class="fc" id="L34">                .name(&quot;Sam Lee&quot;).email(&quot;sam@example.com&quot;)</span>
+<span class="fc" id="L35">                .password(passwordEncoder.encode(&quot;Demo1234&quot;)).emailVerified(true).build());</span>
+
+<span class="fc" id="L37">        User maya = userRepository.save(User.builder()</span>
+<span class="fc" id="L38">                .name(&quot;Maya Chen&quot;).email(&quot;maya@example.com&quot;)</span>
+<span class="fc" id="L39">                .password(passwordEncoder.encode(&quot;Demo1234&quot;)).emailVerified(true).build());</span>
+
+<span class="fc" id="L41">        Trip tokyo = tripRepository.save(Trip.builder()</span>
+<span class="fc" id="L42">                .city(&quot;Tokyo&quot;).title(&quot;Tokyo, but cinematic.&quot;)</span>
+<span class="fc" id="L43">                .dates(&quot;6-11 July&quot;).budget(&quot;$1,400 pp&quot;).status(&quot;Planning&quot;)</span>
+<span class="fc" id="L44">                .imageUrl(&quot;https://images.unsplash.com/photo-1540959733332-eab4deabeeaf?auto=format&amp;fit=crop&amp;w=1400&amp;q=80&quot;)</span>
+<span class="fc" id="L45">                .build());</span>
+
+<span class="fc" id="L47">        Trip athens = tripRepository.save(Trip.builder()</span>
+<span class="fc" id="L48">                .city(&quot;Athens&quot;).title(&quot;Ruins, rooftops &amp; islands.&quot;)</span>
+<span class="fc" id="L49">                .dates(&quot;2-8 September&quot;).budget(&quot;€1,100 pp&quot;).status(&quot;Ideas&quot;)</span>
+<span class="fc" id="L50">                .imageUrl(&quot;https://images.unsplash.com/photo-1555993539-1732b0258235?auto=format&amp;fit=crop&amp;w=1400&amp;q=80&quot;)</span>
+<span class="fc" id="L51">                .build());</span>
+
+<span class="fc" id="L53">        Trip adelaide = tripRepository.save(Trip.builder()</span>
+<span class="fc" id="L54">                .city(&quot;Adelaide&quot;).title(&quot;Long weekend escape.&quot;)</span>
+<span class="fc" id="L55">                .dates(&quot;16-19 October&quot;).budget(&quot;$900 pp&quot;).status(&quot;Booked&quot;)</span>
+<span class="fc" id="L56">                .imageUrl(&quot;https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&amp;fit=crop&amp;w=1400&amp;q=80&quot;)</span>
+<span class="fc" id="L57">                .build());</span>
+
+<span class="fc" id="L59">        tripMemberRepository.save(TripMember.builder().trip(tokyo).user(abdul).role(&quot;OWNER&quot;).build());</span>
+<span class="fc" id="L60">        tripMemberRepository.save(TripMember.builder().trip(tokyo).user(sam).role(&quot;EDITOR&quot;).build());</span>
+<span class="fc" id="L61">        tripMemberRepository.save(TripMember.builder().trip(tokyo).user(maya).role(&quot;EDITOR&quot;).build());</span>
+
+<span class="fc" id="L63">        tripMemberRepository.save(TripMember.builder().trip(athens).user(abdul).role(&quot;OWNER&quot;).build());</span>
+<span class="fc" id="L64">        tripMemberRepository.save(TripMember.builder().trip(athens).user(sam).role(&quot;EDITOR&quot;).build());</span>
+
+<span class="fc" id="L66">        tripMemberRepository.save(TripMember.builder().trip(adelaide).user(abdul).role(&quot;OWNER&quot;).build());</span>
+<span class="fc" id="L67">        tripMemberRepository.save(TripMember.builder().trip(adelaide).user(maya).role(&quot;EDITOR&quot;).build());</span>
+
+<span class="fc" id="L69">        inspirationRepository.save(Inspiration.builder().trip(tokyo).addedBy(abdul).type(&quot;VIDEO&quot;).content(&quot;tokyo_night.mp4&quot;).metadata(&quot;4 places recognised&quot;).build());</span>
+<span class="fc" id="L70">        inspirationRepository.save(Inspiration.builder().trip(tokyo).addedBy(maya).type(&quot;VOICE&quot;).content(&quot;Maya voice note&quot;).metadata(&quot;transcribed&quot;).build());</span>
+<span class="fc" id="L71">        inspirationRepository.save(Inspiration.builder().trip(tokyo).addedBy(sam).type(&quot;PDF&quot;).content(&quot;ideas.pdf&quot;).metadata(&quot;6 ideas extracted&quot;).build());</span>
+
+<span class="fc" id="L73">        budgetItemRepository.save(BudgetItem.builder().trip(tokyo).category(&quot;Stay&quot;).amount(new BigDecimal(&quot;2180&quot;)).build());</span>
+<span class="fc" id="L74">        budgetItemRepository.save(BudgetItem.builder().trip(tokyo).category(&quot;Food&quot;).amount(new BigDecimal(&quot;1012&quot;)).build());</span>
+<span class="fc" id="L75">        budgetItemRepository.save(BudgetItem.builder().trip(tokyo).category(&quot;Activities&quot;).amount(new BigDecimal(&quot;890&quot;)).build());</span>
+<span class="fc" id="L76">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

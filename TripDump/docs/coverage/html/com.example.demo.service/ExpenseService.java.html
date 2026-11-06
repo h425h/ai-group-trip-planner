@@ -1,0 +1,213 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ExpenseService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">demo</a> &gt; <a href="index.source.html" class="el_package">com.example.demo.service</a> &gt; <span class="el_source">ExpenseService.java</span></div><h1>ExpenseService.java</h1><pre class="source lang-java linenums">package com.example.demo.service;
+
+import com.example.demo.model.*;
+import com.example.demo.dto.CustomShareInput;
+import com.example.demo.repository.*;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+public class ExpenseService {
+
+    private final ExpenseRepository expenseRepository;
+    private final ExpenseShareRepository expenseShareRepository;
+    private final TripRepository tripRepository;
+    private final TripMemberRepository tripMemberRepository;
+    private final UserRepository userRepository;
+
+    @Transactional
+    public Expense addExpense(Long tripId, Long paidById, BigDecimal amount, String currency, String category, String description, List&lt;Long&gt; splitAmong) {
+<span class="fc" id="L26">        return addExpense(tripId, paidById, amount, currency, category, description, splitAmong, null);</span>
+    }
+
+    @Transactional
+    public Expense addExpense(Long tripId, Long paidById, BigDecimal amount, String currency, String category,
+                              String description, List&lt;Long&gt; splitAmong, List&lt;CustomShareInput&gt; customShares) {
+        // An explicit custom split and the existing equal-split selector are mutually exclusive.
+<span class="fc bfc" id="L33" title="All 6 branches covered.">        if (customShares != null &amp;&amp; (customShares.isEmpty() || splitAmong != null)) {</span>
+<span class="fc" id="L34">            throw new IllegalArgumentException(&quot;Provide custom shares or selected members, not both&quot;);</span>
+        }
+<span class="fc" id="L36">        Trip trip = tripRepository.findById(tripId)</span>
+<span class="pc" id="L37">                .orElseThrow(() -&gt; new IllegalArgumentException(&quot;Trip not found&quot;));</span>
+<span class="fc" id="L38">        List&lt;TripMember&gt; members = tripMemberRepository.findByTripId(tripId);</span>
+<span class="fc" id="L39">        User paidBy = members.stream().map(TripMember::getUser)</span>
+<span class="fc" id="L40">                .filter(user -&gt; user.getId().equals(paidById)).findFirst()</span>
+<span class="fc" id="L41">                .orElseThrow(() -&gt; new IllegalArgumentException(&quot;Payer must be a member of this trip&quot;));</span>
+<span class="fc" id="L42">        Set&lt;Long&gt; memberIds = members.stream().map(member -&gt; member.getUser().getId()).collect(Collectors.toSet());</span>
+<span class="fc bfc" id="L43" title="All 6 branches covered.">        if (splitAmong != null &amp;&amp; (splitAmong.isEmpty() || !memberIds.containsAll(splitAmong))) {</span>
+<span class="fc" id="L44">            throw new IllegalArgumentException(&quot;Choose at least one valid trip member to split the expense with&quot;);</span>
+        }
+<span class="fc bfc" id="L46" title="All 2 branches covered.">        Set&lt;Long&gt; splitIds = splitAmong == null ? memberIds : new HashSet&lt;&gt;(splitAmong);</span>
+<span class="fc" id="L47">        List&lt;TripMember&gt; splitMembers = members.stream().filter(member -&gt; splitIds.contains(member.getUser().getId()))</span>
+<span class="fc" id="L48">                .sorted(Comparator.comparing(member -&gt; member.getUser().getId())).toList();</span>
+<span class="pc bpc" id="L49" title="1 of 2 branches missed.">        if (splitMembers.isEmpty()) throw new IllegalArgumentException(&quot;This trip has no members to split expenses with&quot;);</span>
+<span class="fc bfc" id="L50" title="All 4 branches covered.">        if (category == null || category.isBlank()) throw new IllegalArgumentException(&quot;Choose an expense category&quot;);</span>
+<span class="fc" id="L51">        String cleanCategory = category.trim();</span>
+<span class="fc bfc" id="L52" title="All 2 branches covered.">        if (isSettlement(cleanCategory)) {</span>
+<span class="fc bfc" id="L53" title="All 2 branches covered.">            if (customShares != null) throw new IllegalArgumentException(&quot;Record repayments using a single recipient, not custom shares&quot;);</span>
+<span class="fc" id="L54">            cleanCategory = &quot;SETTLEMENT&quot;;</span>
+<span class="fc bfc" id="L55" title="All 4 branches covered.">            if (splitMembers.size() != 1 || splitMembers.getFirst().getUser().getId().equals(paidById)) {</span>
+<span class="fc" id="L56">                throw new IllegalArgumentException(&quot;A payment must have one recipient other than its payer&quot;);</span>
+            }
+        }
+
+<span class="fc" id="L60">        List&lt;Expense&gt; existing = expenseRepository.findByTripIdOrderByCreatedAtDesc(tripId);</span>
+<span class="fc" id="L61">        String ledgerCurrency = ledgerCurrency(existing, trip);</span>
+<span class="pc bpc" id="L62" title="1 of 4 branches missed.">        String cleanCurrency = currency == null || currency.isBlank() ? ledgerCurrency : normalizeCurrency(currency);</span>
+<span class="pc bpc" id="L63" title="1 of 4 branches missed.">        if (!existing.isEmpty() &amp;&amp; !cleanCurrency.equals(ledgerCurrency)) {</span>
+<span class="fc" id="L64">            throw new IllegalArgumentException(&quot;This trip's expense ledger uses &quot; + ledgerCurrency + &quot;. Currency conversion is not supported.&quot;);</span>
+        }
+<span class="fc" id="L66">        int minorDigits = Currency.getInstance(cleanCurrency).getDefaultFractionDigits();</span>
+<span class="pc bpc" id="L67" title="2 of 4 branches missed.">        if (minorDigits &lt; 0 || minorDigits &gt; 2) throw new IllegalArgumentException(&quot;This currency is not supported by the expense ledger&quot;);</span>
+<span class="fc bfc" id="L68" title="All 6 branches covered.">        if (amount == null || amount.signum() &lt;= 0 || amount.compareTo(new BigDecimal(&quot;99999999.99&quot;)) &gt; 0) {</span>
+<span class="fc" id="L69">            throw new IllegalArgumentException(&quot;Enter a positive expense amount up to 99,999,999.99&quot;);</span>
+        }
+        try {
+<span class="fc" id="L72">            amount = amount.setScale(minorDigits, RoundingMode.UNNECESSARY).setScale(2);</span>
+<span class="fc" id="L73">        } catch (ArithmeticException error) {</span>
+<span class="fc" id="L74">            throw new IllegalArgumentException(&quot;Amount must use at most &quot; + minorDigits + &quot; decimal places for &quot; + cleanCurrency);</span>
+<span class="fc" id="L75">        }</span>
+
+        // Validate custom shares *before* saving the expense, so invalid input never creates a ledger entry.
+<span class="fc" id="L78">        Map&lt;Long, BigDecimal&gt; validatedShares = null;</span>
+<span class="fc bfc" id="L79" title="All 2 branches covered.">        if (customShares != null) {</span>
+<span class="fc" id="L80">            validatedShares = new LinkedHashMap&lt;&gt;();</span>
+<span class="fc" id="L81">            BigDecimal sum = BigDecimal.ZERO;</span>
+<span class="fc bfc" id="L82" title="All 2 branches covered.">            for (CustomShareInput share : customShares) {</span>
+<span class="fc bfc" id="L83" title="All 6 branches covered.">                if (share == null || share.userId() == null || !memberIds.contains(share.userId())) {</span>
+<span class="fc" id="L84">                    throw new IllegalArgumentException(&quot;Custom shares must reference trip members&quot;);</span>
+                }
+<span class="fc bfc" id="L86" title="All 2 branches covered.">                if (validatedShares.containsKey(share.userId())) {</span>
+<span class="fc" id="L87">                    throw new IllegalArgumentException(&quot;The same member cannot appear twice in custom shares&quot;);</span>
+                }
+<span class="fc bfc" id="L89" title="All 4 branches covered.">                if (share.amount() == null || share.amount().signum() &lt;= 0) {</span>
+<span class="fc" id="L90">                    throw new IllegalArgumentException(&quot;Custom share amounts must be positive&quot;);</span>
+                }
+                BigDecimal normalized;
+                try {
+<span class="fc" id="L94">                    normalized = share.amount().setScale(minorDigits, RoundingMode.UNNECESSARY).setScale(2);</span>
+<span class="fc" id="L95">                } catch (ArithmeticException error) {</span>
+<span class="fc" id="L96">                    throw new IllegalArgumentException(&quot;Custom shares must use at most &quot; + minorDigits + &quot; decimal places for &quot; + cleanCurrency);</span>
+<span class="fc" id="L97">                }</span>
+<span class="fc" id="L98">                validatedShares.put(share.userId(), normalized);</span>
+<span class="fc" id="L99">                sum = sum.add(normalized);</span>
+<span class="fc" id="L100">            }</span>
+<span class="fc bfc" id="L101" title="All 2 branches covered.">            if (sum.compareTo(amount) != 0) {</span>
+<span class="fc" id="L102">                throw new IllegalArgumentException(&quot;Custom shares must add up exactly to the expense amount&quot;);</span>
+            }
+        }
+
+<span class="fc" id="L106">        Expense expense = expenseRepository.save(Expense.builder()</span>
+<span class="fc" id="L107">                .trip(trip).paidBy(paidBy).amount(amount).currency(cleanCurrency)</span>
+<span class="fc" id="L108">                .category(cleanCategory).description(description).build());</span>
+
+<span class="fc bfc" id="L110" title="All 2 branches covered.">        if (validatedShares != null) {</span>
+<span class="fc" id="L111">            Map&lt;Long, BigDecimal&gt; sharesByUserId = validatedShares;</span>
+<span class="fc" id="L112">            members.stream().filter(member -&gt; sharesByUserId.containsKey(member.getUser().getId()))</span>
+<span class="fc" id="L113">                    .sorted(Comparator.comparing(member -&gt; member.getUser().getId()))</span>
+<span class="fc" id="L114">                    .forEach(member -&gt; expenseShareRepository.save(ExpenseShare.builder()</span>
+<span class="fc" id="L115">                            .expense(expense).user(member.getUser())</span>
+<span class="fc" id="L116">                            .amount(sharesByUserId.get(member.getUser().getId())).settled(false).build()));</span>
+<span class="fc" id="L117">            return expense;</span>
+        }
+
+        // Allocate indivisible minor units in stable member order; the shares always sum to the expense.
+<span class="fc" id="L121">        long units = amount.movePointRight(minorDigits).longValueExact();</span>
+<span class="fc" id="L122">        long baseUnits = units / splitMembers.size();</span>
+<span class="fc" id="L123">        long extraUnits = units % splitMembers.size();</span>
+<span class="fc bfc" id="L124" title="All 2 branches covered.">        for (int index = 0; index &lt; splitMembers.size(); index++) {</span>
+<span class="fc" id="L125">            TripMember m = splitMembers.get(index);</span>
+<span class="fc bfc" id="L126" title="All 2 branches covered.">            BigDecimal share = BigDecimal.valueOf(baseUnits + (index &lt; extraUnits ? 1 : 0), minorDigits).setScale(2);</span>
+<span class="fc" id="L127">            expenseShareRepository.save(ExpenseShare.builder()</span>
+<span class="fc" id="L128">                    .expense(expense).user(m.getUser())</span>
+<span class="fc" id="L129">                    .amount(share).settled(false)</span>
+<span class="fc" id="L130">                    .build());</span>
+        }
+<span class="fc" id="L132">        return expense;</span>
+    }
+
+    @Transactional
+    public void deleteExpense(Long expenseId) {
+<span class="nc" id="L137">        expenseShareRepository.deleteByExpenseId(expenseId);</span>
+<span class="nc" id="L138">        expenseRepository.deleteById(expenseId);</span>
+<span class="nc" id="L139">    }</span>
+
+    public Map&lt;String, Object&gt; getBalances(Long tripId) {
+<span class="fc" id="L142">        List&lt;Expense&gt; expenses = expenseRepository.findByTripIdOrderByCreatedAtDesc(tripId);</span>
+<span class="fc" id="L143">        List&lt;TripMember&gt; members = tripMemberRepository.findByTripId(tripId);</span>
+<span class="pc" id="L144">        Trip trip = tripRepository.findById(tripId).orElseThrow(() -&gt; new IllegalArgumentException(&quot;Trip not found&quot;));</span>
+<span class="fc" id="L145">        String currency = ledgerCurrency(expenses, trip);</span>
+
+<span class="fc bfc" id="L147" title="All 2 branches covered.">        List&lt;Expense&gt; spending = expenses.stream().filter(expense -&gt; !isSettlement(expense.getCategory())).toList();</span>
+<span class="fc" id="L148">        BigDecimal total = spending.stream().map(Expense::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);</span>
+
+<span class="fc" id="L150">        Map&lt;String, BigDecimal&gt; categoryTotals = spending.stream()</span>
+<span class="pc bpc" id="L151" title="1 of 2 branches missed.">                .collect(Collectors.groupingBy(expense -&gt; expense.getCategory() == null ? &quot;Other&quot; : expense.getCategory(),</span>
+<span class="fc" id="L152">                        Collectors.reducing(BigDecimal.ZERO, Expense::getAmount, BigDecimal::add)));</span>
+
+<span class="fc" id="L154">        Map&lt;Long, BigDecimal&gt; paid = new HashMap&lt;&gt;();</span>
+<span class="fc" id="L155">        Map&lt;Long, BigDecimal&gt; owed = new HashMap&lt;&gt;();</span>
+<span class="fc bfc" id="L156" title="All 2 branches covered.">        for (TripMember m : members) {</span>
+<span class="fc" id="L157">            paid.put(m.getUser().getId(), BigDecimal.ZERO);</span>
+<span class="fc" id="L158">            owed.put(m.getUser().getId(), BigDecimal.ZERO);</span>
+<span class="fc" id="L159">        }</span>
+
+<span class="fc bfc" id="L161" title="All 2 branches covered.">        for (Expense e : expenses) {</span>
+<span class="fc" id="L162">            paid.merge(e.getPaidBy().getId(), e.getAmount(), BigDecimal::add);</span>
+<span class="fc" id="L163">            List&lt;ExpenseShare&gt; shares = expenseShareRepository.findByExpenseId(e.getId());</span>
+<span class="fc bfc" id="L164" title="All 2 branches covered.">            for (ExpenseShare s : shares) {</span>
+<span class="fc" id="L165">                owed.merge(s.getUser().getId(), s.getAmount(), BigDecimal::add);</span>
+<span class="fc" id="L166">            }</span>
+<span class="fc" id="L167">        }</span>
+
+<span class="fc" id="L169">        List&lt;Map&lt;String, Object&gt;&gt; balances = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L170" title="All 2 branches covered.">        for (TripMember m : members) {</span>
+<span class="fc" id="L171">            Long uid = m.getUser().getId();</span>
+<span class="fc" id="L172">            BigDecimal net = paid.getOrDefault(uid, BigDecimal.ZERO).subtract(owed.getOrDefault(uid, BigDecimal.ZERO));</span>
+<span class="fc" id="L173">            balances.add(Map.of(</span>
+                    &quot;userId&quot;, uid,
+<span class="fc" id="L175">                    &quot;name&quot;, m.getUser().getName(),</span>
+<span class="fc" id="L176">                    &quot;paid&quot;, paid.getOrDefault(uid, BigDecimal.ZERO),</span>
+<span class="fc" id="L177">                    &quot;share&quot;, owed.getOrDefault(uid, BigDecimal.ZERO),</span>
+                    &quot;net&quot;, net
+            ));
+<span class="fc" id="L180">        }</span>
+
+<span class="fc" id="L182">        return Map.of(&quot;total&quot;, total, &quot;categoryTotals&quot;, categoryTotals, &quot;balances&quot;, balances, &quot;expenses&quot;, expenses, &quot;currency&quot;, currency);</span>
+    }
+
+    private static boolean isSettlement(String category) {
+<span class="fc bfc" id="L186" title="All 4 branches covered.">        return category != null &amp;&amp; &quot;SETTLEMENT&quot;.equalsIgnoreCase(category.trim());</span>
+    }
+
+    private static String normalizeCurrency(String currency) {
+        try {
+<span class="fc" id="L191">            return Currency.getInstance(currency.trim().toUpperCase(Locale.ROOT)).getCurrencyCode();</span>
+<span class="fc" id="L192">        } catch (IllegalArgumentException error) {</span>
+<span class="fc" id="L193">            throw new IllegalArgumentException(&quot;Choose a valid currency code, such as AUD or USD&quot;);</span>
+        }
+    }
+
+    private static String ledgerCurrency(List&lt;Expense&gt; expenses, Trip trip) {
+<span class="pc bpc" id="L198" title="1 of 4 branches missed.">        if (!expenses.isEmpty()) return normalizeCurrency(expenses.getFirst().getCurrency() == null ? &quot;AUD&quot; : expenses.getFirst().getCurrency());</span>
+<span class="fc bfc" id="L199" title="All 2 branches covered.">        String budget = trip.getBudget() == null ? &quot;&quot; : trip.getBudget().stripLeading();</span>
+<span class="fc bfc" id="L200" title="All 2 branches covered.">        if (budget.startsWith(&quot;A$&quot;)) return &quot;AUD&quot;;</span>
+<span class="fc bfc" id="L201" title="All 2 branches covered.">        if (budget.startsWith(&quot;NZ$&quot;)) return &quot;NZD&quot;;</span>
+<span class="fc bfc" id="L202" title="All 2 branches covered.">        if (budget.startsWith(&quot;C$&quot;)) return &quot;CAD&quot;;</span>
+<span class="fc bfc" id="L203" title="All 2 branches covered.">        if (budget.startsWith(&quot;S$&quot;)) return &quot;SGD&quot;;</span>
+<span class="fc bfc" id="L204" title="All 2 branches covered.">        if (budget.startsWith(&quot;$&quot;)) return &quot;USD&quot;;</span>
+<span class="fc bfc" id="L205" title="All 2 branches covered.">        if (budget.startsWith(&quot;€&quot;)) return &quot;EUR&quot;;</span>
+<span class="fc bfc" id="L206" title="All 2 branches covered.">        if (budget.startsWith(&quot;£&quot;)) return &quot;GBP&quot;;</span>
+<span class="fc bfc" id="L207" title="All 2 branches covered.">        if (budget.startsWith(&quot;¥&quot;)) return &quot;JPY&quot;;</span>
+<span class="fc bfc" id="L208" title="All 2 branches covered.">        if (budget.startsWith(&quot;฿&quot;)) return &quot;THB&quot;;</span>
+<span class="fc bfc" id="L209" title="All 2 branches covered.">        if (budget.startsWith(&quot;Rp&quot;)) return &quot;IDR&quot;;</span>
+<span class="fc" id="L210">        return &quot;AUD&quot;;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

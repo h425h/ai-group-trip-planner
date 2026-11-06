@@ -1,0 +1,166 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CalendarService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">demo</a> &gt; <a href="index.source.html" class="el_package">com.example.demo.service</a> &gt; <span class="el_source">CalendarService.java</span></div><h1>CalendarService.java</h1><pre class="source lang-java linenums">package com.example.demo.service;
+
+import com.example.demo.model.ItineraryStop;
+import com.example.demo.model.Trip;
+import com.example.demo.repository.ItineraryStopRepository;
+import com.example.demo.repository.TripRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeFormatterBuilder;
+import java.time.format.DateTimeParseException;
+import java.util.List;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+@Service
+@RequiredArgsConstructor
+public class CalendarService {
+<span class="fc" id="L27">    private static final DateTimeFormatter EVENT_TIME = DateTimeFormatter.ofPattern(&quot;yyyyMMdd'T'HHmmss&quot;);</span>
+<span class="fc" id="L28">    private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern(&quot;yyyyMMdd'T'HHmmss'Z'&quot;).withZone(ZoneOffset.UTC);</span>
+<span class="fc" id="L29">    private static final DateTimeFormatter LEGACY_DATE = new DateTimeFormatterBuilder()</span>
+<span class="fc" id="L30">            .parseCaseInsensitive().appendPattern(&quot;d MMMM uuuu&quot;).toFormatter(Locale.ENGLISH);</span>
+<span class="fc" id="L31">    private static final Pattern LEGACY_DAY_FIRST = Pattern.compile(&quot;^(\\d{1,2})(?:\\s*[-–—]\\s*\\d{1,2})?\\s+([A-Za-z]+)(?:,?\\s+(\\d{4}))?&quot;);</span>
+<span class="fc" id="L32">    private static final Pattern LEGACY_MONTH_FIRST = Pattern.compile(&quot;^([A-Za-z]+)\\s+(\\d{1,2})(?:\\s*[-–—]\\s*\\d{1,2})?(?:,?\\s+(\\d{4}))?&quot;);</span>
+<span class="fc" id="L33">    private static final DateTimeFormatter SHORT_MONTH_DATE = new DateTimeFormatterBuilder()</span>
+<span class="fc" id="L34">            .parseCaseInsensitive().appendPattern(&quot;d MMM uuuu&quot;).toFormatter(Locale.ENGLISH);</span>
+<span class="fc" id="L35">    private static final DateTimeFormatter TWELVE_HOUR = new DateTimeFormatterBuilder()</span>
+<span class="fc" id="L36">            .parseCaseInsensitive().appendPattern(&quot;h:mm a&quot;).toFormatter(Locale.ENGLISH);</span>
+
+    private final TripRepository tripRepository;
+    private final ItineraryStopRepository itineraryStopRepository;
+
+    public String generateIcs(Long tripId, Integer dayFilter) {
+<span class="fc bfc" id="L42" title="All 4 branches covered.">        if (dayFilter != null &amp;&amp; dayFilter &lt; 1) {</span>
+<span class="fc" id="L43">            throw new IllegalArgumentException(&quot;Choose a scheduled trip day to export&quot;);</span>
+        }
+<span class="fc" id="L45">        Trip trip = tripRepository.findById(tripId)</span>
+<span class="fc" id="L46">                .orElseThrow(() -&gt; new IllegalArgumentException(&quot;Trip not found&quot;));</span>
+<span class="fc bfc" id="L47" title="All 2 branches covered.">        List&lt;ItineraryStop&gt; stops = dayFilter != null</span>
+<span class="fc" id="L48">                ? itineraryStopRepository.findByTripIdAndDayNumberOrderByOrderIndex(tripId, dayFilter)</span>
+<span class="fc" id="L49">                : itineraryStopRepository.findByTripIdOrderByDayNumberAscOrderIndexAsc(tripId);</span>
+<span class="fc" id="L50">        LocalDate baseDate = startDate(trip);</span>
+<span class="fc" id="L51">        StringBuilder calendar = new StringBuilder();</span>
+<span class="fc" id="L52">        appendLine(calendar, &quot;BEGIN:VCALENDAR&quot;);</span>
+<span class="fc" id="L53">        appendLine(calendar, &quot;VERSION:2.0&quot;);</span>
+<span class="fc" id="L54">        appendLine(calendar, &quot;PRODID:-//TripDump//Travel Calendar//EN&quot;);</span>
+<span class="fc" id="L55">        appendLine(calendar, &quot;CALSCALE:GREGORIAN&quot;);</span>
+<span class="fc" id="L56">        appendLine(calendar, &quot;METHOD:PUBLISH&quot;);</span>
+<span class="fc" id="L57">        appendLine(calendar, &quot;X-WR-CALNAME:&quot; + escape(trip.getTitle()));</span>
+<span class="fc" id="L58">        String stamp = STAMP.format(Instant.now());</span>
+
+<span class="fc bfc" id="L60" title="All 2 branches covered.">        for (ItineraryStop stop : stops) {</span>
+            // Backlog and discarded proposals have no place on an exported schedule.
+<span class="fc bfc" id="L62" title="All 4 branches covered.">            if (stop.getDayNumber() &lt; 1 || &quot;DISCARDED&quot;.equals(stop.getStatus())) continue;</span>
+<span class="fc" id="L63">            LocalDate day = baseDate.plusDays(stop.getDayNumber() - 1L);</span>
+<span class="fc" id="L64">            LocalDateTime start = day.atTime(parseTime(stop.getTime(), LocalTime.of(9, 0)));</span>
+            LocalDateTime end;
+<span class="fc bfc" id="L66" title="All 4 branches covered.">            if (stop.getDuration() != null &amp;&amp; stop.getDuration() &gt; 0) {</span>
+<span class="fc" id="L67">                end = start.plusMinutes(stop.getDuration());</span>
+            } else {
+<span class="fc" id="L69">                LocalTime explicitEnd = parseTime(stop.getEndTime(), null);</span>
+<span class="fc bfc" id="L70" title="All 4 branches covered.">                if (explicitEnd != null &amp;&amp; !explicitEnd.equals(start.toLocalTime())) {</span>
+<span class="fc" id="L71">                    end = day.atTime(explicitEnd);</span>
+<span class="pc bpc" id="L72" title="1 of 2 branches missed.">                    if (end.isBefore(start)) end = end.plusDays(1);</span>
+                } else {
+<span class="fc" id="L74">                    end = start.plusHours(1);</span>
+                }
+            }
+
+<span class="fc" id="L78">            appendLine(calendar, &quot;BEGIN:VEVENT&quot;);</span>
+<span class="fc" id="L79">            appendLine(calendar, &quot;UID:trip-&quot; + tripId + &quot;-stop-&quot; + stop.getId() + &quot;@tripdump.local&quot;);</span>
+<span class="fc" id="L80">            appendLine(calendar, &quot;DTSTAMP:&quot; + stamp);</span>
+            // Floating local times preserve the destination's wall clock without inventing a timezone.
+<span class="fc" id="L82">            appendLine(calendar, &quot;DTSTART:&quot; + start.format(EVENT_TIME));</span>
+<span class="fc" id="L83">            appendLine(calendar, &quot;DTEND:&quot; + end.format(EVENT_TIME));</span>
+<span class="fc" id="L84">            appendLine(calendar, &quot;SUMMARY:&quot; + escape(stop.getName()));</span>
+<span class="fc" id="L85">            appendLine(calendar, &quot;DESCRIPTION:&quot; + escape(stop.getNote()));</span>
+<span class="fc bfc" id="L86" title="All 4 branches covered.">            if (stop.getLocation() != null &amp;&amp; !stop.getLocation().isBlank()) {</span>
+<span class="fc" id="L87">                appendLine(calendar, &quot;LOCATION:&quot; + escape(stop.getLocation()));</span>
+            }
+<span class="fc bfc" id="L89" title="All 2 branches covered.">            if (stop.getCategory() != null) appendLine(calendar, &quot;CATEGORIES:&quot; + escape(stop.getCategory()));</span>
+<span class="fc bfc" id="L90" title="All 2 branches covered.">            appendLine(calendar, &quot;STATUS:&quot; + (&quot;CONFIRMED&quot;.equals(stop.getStatus()) ? &quot;CONFIRMED&quot; : &quot;TENTATIVE&quot;));</span>
+<span class="fc" id="L91">            appendLine(calendar, &quot;END:VEVENT&quot;);</span>
+<span class="fc" id="L92">        }</span>
+<span class="fc" id="L93">        appendLine(calendar, &quot;END:VCALENDAR&quot;);</span>
+<span class="fc" id="L94">        return calendar.toString();</span>
+    }
+
+    private LocalDate startDate(Trip trip) {
+<span class="pc bpc" id="L98" title="1 of 4 branches missed.">        if (trip.getRawStartDate() != null &amp;&amp; !trip.getRawStartDate().isBlank()) {</span>
+            try {
+<span class="fc" id="L100">                return LocalDate.parse(trip.getRawStartDate());</span>
+<span class="fc" id="L101">            } catch (DateTimeParseException ignored) {</span>
+<span class="fc" id="L102">                throw new IllegalArgumentException(&quot;Set a valid trip start date before exporting your calendar&quot;);</span>
+            }
+        }
+<span class="fc bfc" id="L105" title="All 2 branches covered.">        String text = trip.getDates() == null ? &quot;&quot; : trip.getDates().trim();</span>
+<span class="fc" id="L106">        Matcher dayFirst = LEGACY_DAY_FIRST.matcher(text);</span>
+<span class="fc" id="L107">        Matcher monthFirst = LEGACY_MONTH_FIRST.matcher(text);</span>
+        String day, month, year;
+<span class="fc bfc" id="L109" title="All 2 branches covered.">        if (dayFirst.find()) {</span>
+<span class="fc" id="L110">            day = dayFirst.group(1); month = dayFirst.group(2); year = dayFirst.group(3);</span>
+<span class="fc bfc" id="L111" title="All 2 branches covered.">        } else if (monthFirst.find()) {</span>
+<span class="fc" id="L112">            day = monthFirst.group(2); month = monthFirst.group(1); year = monthFirst.group(3);</span>
+        } else {
+<span class="fc" id="L114">            throw new IllegalArgumentException(&quot;Set your trip dates before exporting your calendar&quot;);</span>
+        }
+<span class="pc bpc" id="L116" title="1 of 2 branches missed.">        String value = day + &quot; &quot; + month + &quot; &quot; + (year == null ? LocalDate.now().getYear() : year);</span>
+        try {
+<span class="fc" id="L118">            return LocalDate.parse(value, LEGACY_DATE.withResolverStyle(java.time.format.ResolverStyle.STRICT));</span>
+<span class="fc" id="L119">        } catch (DateTimeParseException ignored) {</span>
+            try {
+<span class="fc" id="L121">                return LocalDate.parse(value, SHORT_MONTH_DATE.withResolverStyle(java.time.format.ResolverStyle.STRICT));</span>
+<span class="fc" id="L122">            } catch (DateTimeParseException invalidDate) {</span>
+<span class="fc" id="L123">                throw new IllegalArgumentException(&quot;Set valid trip dates before exporting your calendar&quot;);</span>
+            }
+        }
+    }
+
+    private LocalTime parseTime(String value, LocalTime fallback) {
+<span class="pc bpc" id="L129" title="1 of 4 branches missed.">        if (value == null || value.isBlank()) return fallback;</span>
+<span class="fc" id="L130">        String text = value.trim();</span>
+        try {
+<span class="fc" id="L132">            return LocalTime.parse(text, DateTimeFormatter.ofPattern(&quot;H:mm[:ss]&quot;).withResolverStyle(java.time.format.ResolverStyle.STRICT));</span>
+<span class="fc" id="L133">        } catch (DateTimeParseException ignored) {</span>
+            try {
+<span class="fc" id="L135">                return LocalTime.parse(text, TWELVE_HOUR);</span>
+<span class="fc" id="L136">            } catch (DateTimeParseException invalidTime) {</span>
+<span class="fc" id="L137">                return fallback;</span>
+            }
+        }
+    }
+
+    private String escape(String value) {
+<span class="fc bfc" id="L143" title="All 2 branches covered.">        if (value == null) return &quot;&quot;;</span>
+<span class="fc" id="L144">        return value.replace(&quot;\\&quot;, &quot;\\\\&quot;).replace(&quot;\r\n&quot;, &quot;\n&quot;).replace(&quot;\r&quot;, &quot;\n&quot;)</span>
+<span class="fc" id="L145">                .replace(&quot;\n&quot;, &quot;\\n&quot;).replace(&quot;,&quot;, &quot;\\,&quot;).replace(&quot;;&quot;, &quot;\\;&quot;);</span>
+    }
+
+    // RFC 5545 folds content lines at 75 UTF-8 octets, without splitting a code point.
+    private void appendLine(StringBuilder output, String line) {
+<span class="fc" id="L150">        int bytes = 0;</span>
+<span class="fc bfc" id="L151" title="All 2 branches covered.">        for (int offset = 0; offset &lt; line.length();) {</span>
+<span class="fc" id="L152">            int codePoint = line.codePointAt(offset);</span>
+<span class="fc" id="L153">            String character = new String(Character.toChars(codePoint));</span>
+<span class="fc" id="L154">            int length = character.getBytes(StandardCharsets.UTF_8).length;</span>
+<span class="fc bfc" id="L155" title="All 2 branches covered.">            if (bytes + length &gt; 75) {</span>
+<span class="fc" id="L156">                output.append(&quot;\r\n &quot;);</span>
+<span class="fc" id="L157">                bytes = 1;</span>
+            }
+<span class="fc" id="L159">            output.append(character);</span>
+<span class="fc" id="L160">            bytes += length;</span>
+<span class="fc" id="L161">            offset += Character.charCount(codePoint);</span>
+<span class="fc" id="L162">        }</span>
+<span class="fc" id="L163">        output.append(&quot;\r\n&quot;);</span>
+<span class="fc" id="L164">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

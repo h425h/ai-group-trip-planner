@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>LegacyUploadMigration.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">demo</a> &gt; <a href="index.source.html" class="el_package">com.example.demo.service</a> &gt; <span class="el_source">LegacyUploadMigration.java</span></div><h1>LegacyUploadMigration.java</h1><pre class="source lang-java linenums">package com.example.demo.service;
+
+import com.example.demo.repository.InspirationRepository;
+import com.example.demo.repository.TripMemberRepository;
+import com.example.demo.repository.TripRepository;
+import com.example.demo.repository.UploadedMediaRepository;
+import com.example.demo.repository.UserRepository;
+import com.example.demo.model.UploadedMedia;
+import lombok.RequiredArgsConstructor;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.stereotype.Component;
+
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.Map;
+
+/** One-time compatibility for media saved before upload ownership was introduced.
+ * Only imports files already referenced by an existing trip, inspiration or profile.
+ * Unreferenced orphan files remain inaccessible until reuploaded.
+ */
+@Component
+@RequiredArgsConstructor
+public class LegacyUploadMigration {
+<span class="fc" id="L27">    private static final Path DIRECTORY = Paths.get(&quot;uploads&quot;).toAbsolutePath().normalize();</span>
+<span class="fc" id="L28">    private static final Map&lt;String, String&gt; TYPES = Map.ofEntries(</span>
+<span class="fc" id="L29">            Map.entry(&quot;jpg&quot;, &quot;image/jpeg&quot;), Map.entry(&quot;jpeg&quot;, &quot;image/jpeg&quot;),</span>
+<span class="fc" id="L30">            Map.entry(&quot;png&quot;, &quot;image/png&quot;), Map.entry(&quot;gif&quot;, &quot;image/gif&quot;),</span>
+<span class="fc" id="L31">            Map.entry(&quot;webp&quot;, &quot;image/webp&quot;), Map.entry(&quot;webm&quot;, &quot;audio/webm&quot;),</span>
+<span class="fc" id="L32">            Map.entry(&quot;ogg&quot;, &quot;audio/ogg&quot;), Map.entry(&quot;mp3&quot;, &quot;audio/mpeg&quot;),</span>
+<span class="fc" id="L33">            Map.entry(&quot;wav&quot;, &quot;audio/wav&quot;), Map.entry(&quot;m4a&quot;, &quot;audio/mp4&quot;)</span>
+    );
+
+    private final UploadedMediaRepository media;
+    private final InspirationRepository inspirations;
+    private final TripRepository trips;
+    private final UserRepository users;
+    private final TripMemberRepository members;
+
+    @EventListener(ApplicationReadyEvent.class)
+    public void importExistingReferences() {
+<span class="fc bfc" id="L44" title="All 2 branches covered.">        for (var insp : inspirations.findAll()) {</span>
+<span class="fc bfc" id="L45" title="All 4 branches covered.">            if (&quot;IMAGE&quot;.equals(insp.getType()) || &quot;VOICE&quot;.equals(insp.getType())) {</span>
+<span class="fc bfc" id="L46" title="All 2 branches covered.">                Long userId = insp.getAddedBy() == null ? null : insp.getAddedBy().getId();</span>
+<span class="fc bfc" id="L47" title="All 2 branches covered.">                if (userId == null) userId = owner(insp.getTrip().getId());</span>
+<span class="fc" id="L48">                register(insp.getContent(), userId, insp.getTrip().getId());</span>
+            }
+<span class="fc" id="L50">        }</span>
+<span class="fc bfc" id="L51" title="All 2 branches covered.">        for (var trip : trips.findAll()) {</span>
+<span class="fc" id="L52">            register(trip.getImageUrl(), owner(trip.getId()), trip.getId());</span>
+<span class="fc" id="L53">        }</span>
+<span class="fc bfc" id="L54" title="All 2 branches covered.">        for (var user : users.findAll()) {</span>
+<span class="fc" id="L55">            register(user.getProfilePicture(), user.getId(), null);</span>
+<span class="fc" id="L56">        }</span>
+<span class="fc" id="L57">    }</span>
+
+    private Long owner(Long tripId) {
+<span class="fc" id="L60">        return members.findByTripId(tripId).stream().filter(m -&gt; &quot;OWNER&quot;.equals(m.getRole()))</span>
+<span class="fc bfc" id="L61" title="All 2 branches covered.">                .map(m -&gt; m.getUser() == null ? null : m.getUser().getId())</span>
+<span class="fc" id="L62">                .filter(java.util.Objects::nonNull).findFirst().orElse(null);</span>
+    }
+
+    private void register(String url, Long uploaderId, Long tripId) {
+<span class="fc bfc" id="L66" title="All 6 branches covered.">        if (uploaderId == null || url == null || !url.matches(&quot;/uploads/[a-f0-9-]{36}\\.[a-z0-9]{2,5}&quot;)) return;</span>
+<span class="fc" id="L67">        String filename = url.substring(&quot;/uploads/&quot;.length());</span>
+<span class="fc bfc" id="L68" title="All 2 branches covered.">        if (media.existsById(filename)) return;</span>
+<span class="fc" id="L69">        String extension = filename.substring(filename.lastIndexOf('.') + 1);</span>
+<span class="fc" id="L70">        String mime = TYPES.get(extension);</span>
+<span class="fc bfc" id="L71" title="All 2 branches covered.">        if (mime == null) return;</span>
+<span class="fc" id="L72">        Path path = DIRECTORY.resolve(filename);</span>
+<span class="fc bfc" id="L73" title="All 2 branches covered.">        if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) return;</span>
+<span class="fc" id="L74">        media.save(new UploadedMedia(filename, uploaderId, tripId, mime));</span>
+<span class="fc" id="L75">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

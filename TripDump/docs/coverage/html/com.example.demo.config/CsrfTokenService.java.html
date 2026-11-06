@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CsrfTokenService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">demo</a> &gt; <a href="index.source.html" class="el_package">com.example.demo.config</a> &gt; <span class="el_source">CsrfTokenService.java</span></div><h1>CsrfTokenService.java</h1><pre class="source lang-java linenums">package com.example.demo.config;
+
+import jakarta.servlet.http.HttpSession;
+import org.springframework.stereotype.Component;
+
+import java.security.SecureRandom;
+import java.util.Base64;
+
+/** Synchronizer-token CSRF protection for TripDump's cookie-authenticated JSON API. */
+@Component
+<span class="fc" id="L11">public class CsrfTokenService {</span>
+    private static final String SESSION_ATTRIBUTE = &quot;tripDumpCsrfToken&quot;;
+<span class="fc" id="L13">    private final SecureRandom random = new SecureRandom();</span>
+
+    public String token(HttpSession session) {
+<span class="fc" id="L16">        synchronized (session) {</span>
+<span class="fc" id="L17">            Object existing = session.getAttribute(SESSION_ATTRIBUTE);</span>
+<span class="pc bpc" id="L18" title="1 of 2 branches missed.">            return existing instanceof String value ? value : rotate(session);</span>
+        }
+    }
+
+    public String rotate(HttpSession session) {
+<span class="fc" id="L23">        synchronized (session) {</span>
+<span class="fc" id="L24">            byte[] bytes = new byte[32];</span>
+<span class="fc" id="L25">            random.nextBytes(bytes);</span>
+<span class="fc" id="L26">            String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);</span>
+<span class="fc" id="L27">            session.setAttribute(SESSION_ATTRIBUTE, token);</span>
+<span class="fc" id="L28">            return token;</span>
+        }
+    }
+
+    public String existing(HttpSession session) {
+<span class="fc" id="L33">        Object token = session.getAttribute(SESSION_ATTRIBUTE);</span>
+<span class="pc bpc" id="L34" title="1 of 2 branches missed.">        return token instanceof String value ? value : null;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

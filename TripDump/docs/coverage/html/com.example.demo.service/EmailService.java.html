@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>EmailService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">demo</a> &gt; <a href="index.source.html" class="el_package">com.example.demo.service</a> &gt; <span class="el_source">EmailService.java</span></div><h1>EmailService.java</h1><pre class="source lang-java linenums">package com.example.demo.service;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import tools.jackson.databind.ObjectMapper;
+import java.net.URI;
+import java.net.http.*;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+
+@Service
+<span class="fc" id="L13">public class EmailService {</span>
+<span class="fc" id="L14">    private final ObjectMapper mapper = new ObjectMapper();</span>
+<span class="fc" id="L15">    private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();</span>
+    @Value(&quot;${resend.api.key:}&quot;) private String apiKey;
+    @Value(&quot;${resend.from:TripDump &lt;onboarding@resend.dev&gt;}&quot;) private String from;
+
+    public void sendVerificationEmail(String to, String token) {
+<span class="nc" id="L20">        sendCodeEmail(to, token, &quot;Your TripDump sign-in code&quot;, &quot;sign in&quot;);</span>
+<span class="nc" id="L21">    }</span>
+
+    public void sendPasswordResetEmail(String to, String token) {
+<span class="fc" id="L24">        sendCodeEmail(to, token, &quot;Reset your TripDump password&quot;, &quot;reset your password&quot;);</span>
+<span class="fc" id="L25">    }</span>
+
+    private void sendCodeEmail(String to, String token, String subject, String action) {
+<span class="pc bpc" id="L28" title="1 of 4 branches missed.">        if (apiKey == null || apiKey.isBlank())</span>
+<span class="fc" id="L29">            throw new IllegalStateException(&quot;Email delivery is not configured.&quot;);</span>
+<span class="fc" id="L30">        String html = &quot;&lt;div style='font-family:Arial,sans-serif;max-width:480px;margin:40px auto;color:#173c32'&gt;&quot;</span>
+                + &quot;&lt;h2&gt;TripDump&lt;/h2&gt;&quot;
+                + &quot;&lt;p&gt;Use this code to &quot; + action + &quot;:&lt;/p&gt;&quot;
+                + &quot;&lt;p style='font-size:36px;letter-spacing:8px;font-weight:700'&gt;&quot; + token + &quot;&lt;/p&gt;&quot;
+                + &quot;&lt;p&gt;This code expires in 10 minutes and works only once.&lt;/p&gt;&quot;
+                + &quot;&lt;p&gt;If you didn't request this, ignore this email.&lt;/p&gt;&lt;/div&gt;&quot;;
+        try {
+<span class="fc" id="L37">            var request = HttpRequest.newBuilder(URI.create(&quot;https://api.resend.com/emails&quot;))</span>
+<span class="fc" id="L38">                    .timeout(Duration.ofSeconds(25))</span>
+<span class="fc" id="L39">                    .header(&quot;Authorization&quot;, &quot;Bearer &quot; + apiKey)</span>
+<span class="fc" id="L40">                    .header(&quot;Content-Type&quot;, &quot;application/json&quot;)</span>
+<span class="fc" id="L41">                    .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(Map.of(</span>
+<span class="fc" id="L42">                            &quot;from&quot;, from, &quot;to&quot;, List.of(to), &quot;subject&quot;, subject,</span>
+                            &quot;html&quot;, html, &quot;text&quot;, &quot;Your TripDump code to &quot; + action + &quot; is &quot; + token + &quot;. It expires in 10 minutes.&quot;
+<span class="fc" id="L44">                    )))).build();</span>
+<span class="fc" id="L45">            var response = client.send(request, HttpResponse.BodyHandlers.ofString());</span>
+<span class="fc bfc" id="L46" title="All 2 branches covered.">            if (response.statusCode() == 401)</span>
+<span class="fc" id="L47">                throw new IllegalStateException(&quot;The email service API key is invalid. Please use password sign-in while it is updated.&quot;);</span>
+<span class="fc bfc" id="L48" title="All 2 branches covered.">            if (response.statusCode() == 403)</span>
+<span class="fc" id="L49">                throw new IllegalStateException(&quot;Email delivery is restricted by Resend. Configure RESEND_FROM with a verified domain, or use the Resend account email for testing.&quot;);</span>
+<span class="fc bfc" id="L50" title="All 2 branches covered.">            if (response.statusCode() == 429) throw new IllegalStateException(&quot;Email service is busy. Please try again in a minute.&quot;);</span>
+<span class="pc bpc" id="L51" title="1 of 4 branches missed.">            if (response.statusCode() &lt; 200 || response.statusCode() &gt;= 300)</span>
+<span class="fc" id="L52">                throw new IllegalStateException(&quot;Could not send the sign-in email. Check the email service configuration or use password sign-in.&quot;);</span>
+<span class="nc" id="L53">        } catch (InterruptedException e) {</span>
+<span class="nc" id="L54">            Thread.currentThread().interrupt();</span>
+<span class="nc" id="L55">            throw new IllegalStateException(&quot;Email delivery was interrupted. Please try again.&quot;);</span>
+<span class="fc" id="L56">        } catch (java.io.IOException e) {</span>
+<span class="fc" id="L57">            throw new IllegalStateException(&quot;Cannot reach the email service. Please try again.&quot;);</span>
+<span class="fc" id="L58">        }</span>
+<span class="fc" id="L59">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

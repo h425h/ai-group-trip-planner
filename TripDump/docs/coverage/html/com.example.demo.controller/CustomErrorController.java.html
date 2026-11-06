@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CustomErrorController.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">demo</a> &gt; <a href="index.source.html" class="el_package">com.example.demo.controller</a> &gt; <span class="el_source">CustomErrorController.java</span></div><h1>CustomErrorController.java</h1><pre class="source lang-java linenums">package com.example.demo.controller;
+
+import jakarta.servlet.RequestDispatcher;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.boot.webmvc.error.ErrorController;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseBody;
+
+@Controller
+<span class="fc" id="L11">public class CustomErrorController implements ErrorController {</span>
+
+    @RequestMapping(&quot;/error&quot;)
+    @ResponseBody
+    public String handleError(HttpServletRequest request) {
+<span class="fc" id="L16">        Object status = request.getAttribute(RequestDispatcher.ERROR_STATUS_CODE);</span>
+<span class="pc bpc" id="L17" title="1 of 2 branches missed.">        int code = status != null ? Integer.parseInt(status.toString()) : 500;</span>
+
+<span class="fc bfc" id="L19" title="All 4 branches covered.">        String title = switch (code) {</span>
+<span class="fc" id="L20">            case 404 -&gt; &quot;Page not found&quot;;</span>
+<span class="fc" id="L21">            case 403 -&gt; &quot;Access denied&quot;;</span>
+<span class="fc" id="L22">            case 500 -&gt; &quot;Something went wrong&quot;;</span>
+<span class="fc" id="L23">            default -&gt; &quot;Error &quot; + code;</span>
+        };
+
+<span class="fc bfc" id="L26" title="All 4 branches covered.">        String message = switch (code) {</span>
+<span class="fc" id="L27">            case 404 -&gt; &quot;The page you're looking for doesn't exist or has been moved.&quot;;</span>
+<span class="fc" id="L28">            case 403 -&gt; &quot;You don't have permission to access this page.&quot;;</span>
+<span class="fc" id="L29">            case 500 -&gt; &quot;We hit an unexpected error. Try refreshing or heading back to the homepage.&quot;;</span>
+<span class="fc" id="L30">            default -&gt; &quot;An unexpected error occurred.&quot;;</span>
+        };
+
+<span class="fc" id="L33">        return &quot;&quot;&quot;</span>
+            &lt;!DOCTYPE html&gt;
+            &lt;html lang=&quot;en&quot;&gt;
+            &lt;head&gt;
+                &lt;meta charset=&quot;UTF-8&quot;&gt;
+                &lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1.0&quot;&gt;
+                &lt;title&gt;%s | TripDump&lt;/title&gt;
+                &lt;link rel=&quot;preconnect&quot; href=&quot;https://fonts.googleapis.com&quot;&gt;
+                &lt;link rel=&quot;preconnect&quot; href=&quot;https://fonts.gstatic.com&quot; crossorigin&gt;
+                &lt;link rel=&quot;stylesheet&quot; href=&quot;https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;display=swap&quot;&gt;
+                &lt;style&gt;
+                    * { margin: 0; padding: 0; box-sizing: border-box; }
+                    body {
+                        font-family: 'Inter', system-ui, -apple-system, sans-serif;
+                        min-height: 100vh;
+                        display: flex;
+                        flex-direction: column;
+                        align-items: center;
+                        justify-content: center;
+                        background: #fdfcf9;
+                        color: #1a1b1a;
+                        text-align: center;
+                        padding: 20px;
+                        -webkit-font-smoothing: antialiased;
+                    }
+                    .brand {
+                        display: flex;
+                        align-items: center;
+                        gap: 10px;
+                        font-weight: 800;
+                        font-size: 18px;
+                        margin-bottom: 48px;
+                    }
+                    .logo {
+                        width: 40px; height: 40px;
+                        border-radius: 12px;
+                        background: linear-gradient(135deg, #ff6e4a, #ff9d5c);
+                        color: #fff;
+                        display: grid;
+                        place-items: center;
+                        font-size: 20px;
+                        box-shadow: 0 4px 12px rgba(255, 110, 74, 0.25);
+                    }
+                    .error-container {
+                        max-width: 420px;
+                        background: #fff;
+                        border: 1.5px solid #e8e3da;
+                        border-radius: 20px;
+                        padding: 48px 40px;
+                        box-shadow: 0 4px 20px rgba(0,0,0,0.04);
+                    }
+                    .error-code {
+                        font-size: 96px;
+                        font-weight: 800;
+                        line-height: 1;
+                        letter-spacing: -0.04em;
+                        background: linear-gradient(135deg, #ff6e4a, #ff9d5c);
+                        -webkit-background-clip: text;
+                        -webkit-text-fill-color: transparent;
+                        margin-bottom: 12px;
+                    }
+                    h1 { font-size: 24px; font-weight: 700; margin-bottom: 8px; color: #1a1b1a; }
+                    p { font-size: 15px; color: #73716a; line-height: 1.6; margin-bottom: 28px; }
+                    .btn {
+                        display: inline-block;
+                        padding: 14px 32px;
+                        background: linear-gradient(135deg, #ff6e4a, #ff9d5c);
+                        color: #fff;
+                        text-decoration: none;
+                        border-radius: 12px;
+                        font-weight: 600;
+                        font-size: 15px;
+                        transition: transform 0.2s, box-shadow 0.2s;
+                    }
+                    .btn:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(255, 110, 74, 0.25); }
+                &lt;/style&gt;
+            &lt;/head&gt;
+            &lt;body&gt;
+                &lt;div class=&quot;brand&quot;&gt;&lt;span class=&quot;logo&quot;&gt;&amp;#10022;&lt;/span&gt;TripDump&lt;/div&gt;
+                &lt;div class=&quot;error-container&quot;&gt;
+                    &lt;div class=&quot;error-code&quot;&gt;%d&lt;/div&gt;
+                    &lt;h1&gt;%s&lt;/h1&gt;
+                    &lt;p&gt;%s&lt;/p&gt;
+                    &lt;a href=&quot;/&quot; class=&quot;btn&quot;&gt;Back to TripDump&lt;/a&gt;
+                &lt;/div&gt;
+            &lt;/body&gt;
+            &lt;/html&gt;
+<span class="fc" id="L120">            &quot;&quot;&quot;.formatted(title, code, title, message);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

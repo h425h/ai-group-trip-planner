@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MembershipService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">demo</a> &gt; <a href="index.source.html" class="el_package">com.example.demo.service</a> &gt; <span class="el_source">MembershipService.java</span></div><h1>MembershipService.java</h1><pre class="source lang-java linenums">package com.example.demo.service;
+
+import com.example.demo.model.*;
+import com.example.demo.repository.*;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import java.util.List;
+
+@Service
+@RequiredArgsConstructor
+public class MembershipService {
+
+    private final TripMemberRepository tripMemberRepository;
+    private final TripRepository tripRepository;
+    private final UserRepository userRepository;
+    private final InvitationRepository invitationRepository;
+    private final VoteRepository voteRepository;
+
+    @Transactional
+    public TripMember changeRole(Long tripId, Long targetUserId, String newRole, Long requesterId) {
+<span class="fc" id="L22">        assertOwner(tripId, requesterId);</span>
+<span class="fc bfc" id="L23" title="All 2 branches covered.">        if (&quot;OWNER&quot;.equals(newRole)) {</span>
+<span class="fc" id="L24">            throw new IllegalArgumentException(&quot;Use transfer ownership instead&quot;);</span>
+        }
+<span class="fc" id="L26">        TripMember member = tripMemberRepository.findByTripIdAndUserId(tripId, targetUserId)</span>
+<span class="pc" id="L27">                .orElseThrow(() -&gt; new IllegalArgumentException(&quot;Member not found&quot;));</span>
+<span class="fc bfc" id="L28" title="All 2 branches covered.">        if (&quot;OWNER&quot;.equals(member.getRole())) {</span>
+<span class="fc" id="L29">            throw new IllegalArgumentException(&quot;Cannot change the owner's role&quot;);</span>
+        }
+<span class="fc" id="L31">        member.setRole(newRole);</span>
+<span class="fc" id="L32">        return tripMemberRepository.save(member);</span>
+    }
+
+    @Transactional
+    public void removeMember(Long tripId, Long targetUserId, Long requesterId) {
+<span class="fc" id="L37">        assertOwner(tripId, requesterId);</span>
+<span class="fc bfc" id="L38" title="All 2 branches covered.">        if (targetUserId.equals(requesterId)) {</span>
+<span class="fc" id="L39">            throw new IllegalArgumentException(&quot;Owner cannot remove themselves; transfer ownership first&quot;);</span>
+        }
+<span class="fc" id="L41">        TripMember member = tripMemberRepository.findByTripIdAndUserId(tripId, targetUserId)</span>
+<span class="pc" id="L42">                .orElseThrow(() -&gt; new IllegalArgumentException(&quot;Member not found&quot;));</span>
+<span class="fc" id="L43">        voteRepository.deleteByUserIdAndTripId(targetUserId, tripId);</span>
+<span class="fc" id="L44">        tripMemberRepository.delete(member);</span>
+<span class="fc" id="L45">    }</span>
+
+    @Transactional
+    public void transferOwnership(Long tripId, Long newOwnerId, Long currentOwnerId) {
+<span class="fc" id="L49">        TripMember current = assertOwner(tripId, currentOwnerId);</span>
+<span class="fc" id="L50">        TripMember newOwner = tripMemberRepository.findByTripIdAndUserId(tripId, newOwnerId)</span>
+<span class="fc" id="L51">                .orElseThrow(() -&gt; new IllegalArgumentException(&quot;New owner must be a member&quot;));</span>
+<span class="fc" id="L52">        current.setRole(&quot;EDITOR&quot;);</span>
+<span class="fc" id="L53">        newOwner.setRole(&quot;OWNER&quot;);</span>
+<span class="fc" id="L54">        tripMemberRepository.save(current);</span>
+<span class="fc" id="L55">        tripMemberRepository.save(newOwner);</span>
+<span class="fc" id="L56">    }</span>
+
+    @Transactional
+    public void leaveTrip(Long tripId, Long userId) {
+<span class="fc" id="L60">        TripMember member = tripMemberRepository.findByTripIdAndUserId(tripId, userId)</span>
+<span class="pc" id="L61">                .orElseThrow(() -&gt; new IllegalArgumentException(&quot;Not a member&quot;));</span>
+<span class="fc bfc" id="L62" title="All 2 branches covered.">        if (&quot;OWNER&quot;.equals(member.getRole())) {</span>
+<span class="fc" id="L63">            throw new IllegalArgumentException(&quot;Owner must transfer ownership before leaving&quot;);</span>
+        }
+<span class="fc" id="L65">        voteRepository.deleteByUserIdAndTripId(userId, tripId);</span>
+<span class="fc" id="L66">        tripMemberRepository.delete(member);</span>
+<span class="fc" id="L67">    }</span>
+
+    @Transactional
+    public Invitation revokeInvitation(Long invitationId, Long requesterId) {
+<span class="fc" id="L71">        Invitation inv = invitationRepository.findById(invitationId)</span>
+<span class="pc" id="L72">                .orElseThrow(() -&gt; new IllegalArgumentException(&quot;Invitation not found&quot;));</span>
+<span class="fc" id="L73">        assertOwner(inv.getTrip().getId(), requesterId);</span>
+<span class="fc" id="L74">        invitationRepository.delete(inv);</span>
+<span class="fc" id="L75">        return inv;</span>
+    }
+
+    private TripMember assertOwner(Long tripId, Long userId) {
+<span class="fc" id="L79">        TripMember member = tripMemberRepository.findByTripIdAndUserId(tripId, userId)</span>
+<span class="fc" id="L80">                .orElseThrow(() -&gt; new IllegalStateException(&quot;Not a member of this trip&quot;));</span>
+<span class="fc bfc" id="L81" title="All 2 branches covered.">        if (!&quot;OWNER&quot;.equals(member.getRole())) {</span>
+<span class="fc" id="L82">            throw new IllegalStateException(&quot;Only the trip owner can perform this action&quot;);</span>
+        }
+<span class="fc" id="L84">        return member;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

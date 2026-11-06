@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>FriendshipController.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">demo</a> &gt; <a href="index.source.html" class="el_package">com.example.demo.controller</a> &gt; <span class="el_source">FriendshipController.java</span></div><h1>FriendshipController.java</h1><pre class="source lang-java linenums">package com.example.demo.controller;
+
+import com.example.demo.service.FriendshipService;
+import jakarta.servlet.http.HttpSession;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+import java.util.Map;
+
+@RestController
+@RequestMapping(&quot;/api/friends&quot;)
+@RequiredArgsConstructor
+public class FriendshipController {
+
+    private final FriendshipService friendshipService;
+
+    private Long getUserId(HttpSession session) {
+<span class="fc" id="L18">        Long userId = (Long) session.getAttribute(&quot;userId&quot;);</span>
+<span class="fc bfc" id="L19" title="All 2 branches covered.">        if (userId == null) throw new IllegalStateException(&quot;Not authenticated&quot;);</span>
+<span class="fc" id="L20">        return userId;</span>
+    }
+
+    @GetMapping
+    public ResponseEntity&lt;?&gt; getFriends(HttpSession session) {
+        try {
+<span class="fc" id="L26">            Long uid = getUserId(session);</span>
+<span class="fc" id="L27">            return ResponseEntity.ok(Map.of(</span>
+<span class="fc" id="L28">                &quot;friends&quot;, friendshipService.getFriends(uid),</span>
+<span class="fc" id="L29">                &quot;pendingReceived&quot;, friendshipService.getPendingReceived(uid),</span>
+<span class="fc" id="L30">                &quot;pendingSent&quot;, friendshipService.getPendingSent(uid)</span>
+            ));
+<span class="fc" id="L32">        } catch (IllegalStateException e) {</span>
+<span class="fc" id="L33">            return ResponseEntity.status(401).body(Map.of(&quot;error&quot;, e.getMessage()));</span>
+        }
+    }
+
+    @PostMapping(&quot;/request&quot;)
+    public ResponseEntity&lt;?&gt; sendRequest(@RequestBody Map&lt;String, String&gt; body, HttpSession session) {
+        try {
+<span class="fc" id="L40">            Long uid = getUserId(session);</span>
+<span class="fc" id="L41">            String email = body.get(&quot;email&quot;);</span>
+<span class="pc bpc" id="L42" title="1 of 4 branches missed.">            if (email == null || email.isBlank()) {</span>
+<span class="fc" id="L43">                return ResponseEntity.badRequest().body(Map.of(&quot;error&quot;, &quot;Email is required&quot;));</span>
+            }
+<span class="fc" id="L45">            var f = friendshipService.sendRequest(uid, email.trim());</span>
+<span class="pc bpc" id="L46" title="1 of 2 branches missed.">            return ResponseEntity.ok(Map.of(&quot;message&quot;, &quot;ACCEPTED&quot;.equals(f.getStatus()) ? &quot;You are now friends!&quot; : &quot;Friend request sent&quot;, &quot;status&quot;, f.getStatus()));</span>
+<span class="fc" id="L47">        } catch (IllegalStateException e) {</span>
+<span class="fc" id="L48">            return ResponseEntity.status(401).body(Map.of(&quot;error&quot;, e.getMessage()));</span>
+<span class="fc" id="L49">        } catch (IllegalArgumentException e) {</span>
+<span class="fc" id="L50">            return ResponseEntity.badRequest().body(Map.of(&quot;error&quot;, e.getMessage()));</span>
+        }
+    }
+
+    @PostMapping(&quot;/{id}/accept&quot;)
+    public ResponseEntity&lt;?&gt; acceptRequest(@PathVariable Long id, HttpSession session) {
+        try {
+<span class="fc" id="L57">            friendshipService.acceptRequest(id, getUserId(session));</span>
+<span class="fc" id="L58">            return ResponseEntity.ok(Map.of(&quot;message&quot;, &quot;Friend request accepted&quot;));</span>
+<span class="fc" id="L59">        } catch (IllegalStateException e) {</span>
+<span class="fc" id="L60">            return ResponseEntity.status(401).body(Map.of(&quot;error&quot;, e.getMessage()));</span>
+<span class="nc" id="L61">        } catch (IllegalArgumentException e) {</span>
+<span class="nc" id="L62">            return ResponseEntity.badRequest().body(Map.of(&quot;error&quot;, e.getMessage()));</span>
+        }
+    }
+
+    @PostMapping(&quot;/{id}/decline&quot;)
+    public ResponseEntity&lt;?&gt; declineRequest(@PathVariable Long id, HttpSession session) {
+        try {
+<span class="fc" id="L69">            friendshipService.declineRequest(id, getUserId(session));</span>
+<span class="fc" id="L70">            return ResponseEntity.ok(Map.of(&quot;message&quot;, &quot;Friend request declined&quot;));</span>
+<span class="fc" id="L71">        } catch (IllegalStateException e) {</span>
+<span class="fc" id="L72">            return ResponseEntity.status(401).body(Map.of(&quot;error&quot;, e.getMessage()));</span>
+<span class="nc" id="L73">        } catch (IllegalArgumentException e) {</span>
+<span class="nc" id="L74">            return ResponseEntity.badRequest().body(Map.of(&quot;error&quot;, e.getMessage()));</span>
+        }
+    }
+
+    @DeleteMapping(&quot;/{id}&quot;)
+    public ResponseEntity&lt;?&gt; removeFriend(@PathVariable Long id, HttpSession session) {
+        try {
+<span class="fc" id="L81">            friendshipService.removeFriend(id, getUserId(session));</span>
+<span class="fc" id="L82">            return ResponseEntity.ok(Map.of(&quot;message&quot;, &quot;Friend removed&quot;));</span>
+<span class="fc" id="L83">        } catch (IllegalStateException e) {</span>
+<span class="fc" id="L84">            return ResponseEntity.status(401).body(Map.of(&quot;error&quot;, e.getMessage()));</span>
+<span class="nc" id="L85">        } catch (IllegalArgumentException e) {</span>
+<span class="nc" id="L86">            return ResponseEntity.badRequest().body(Map.of(&quot;error&quot;, e.getMessage()));</span>
+        }
+    }
+
+    @PostMapping(&quot;/{id}/cancel&quot;)
+    public ResponseEntity&lt;?&gt; cancelRequest(@PathVariable Long id, HttpSession session) {
+        try {
+<span class="fc" id="L93">            friendshipService.cancelRequest(id, getUserId(session));</span>
+<span class="fc" id="L94">            return ResponseEntity.ok(Map.of(&quot;message&quot;, &quot;Request cancelled&quot;));</span>
+<span class="fc" id="L95">        } catch (IllegalStateException e) {</span>
+<span class="fc" id="L96">            return ResponseEntity.status(401).body(Map.of(&quot;error&quot;, e.getMessage()));</span>
+<span class="nc" id="L97">        } catch (IllegalArgumentException e) {</span>
+<span class="nc" id="L98">            return ResponseEntity.badRequest().body(Map.of(&quot;error&quot;, e.getMessage()));</span>
+        }
+    }
+
+    @GetMapping(&quot;/search&quot;)
+    public ResponseEntity&lt;?&gt; searchUsers(@RequestParam String q, HttpSession session) {
+        try {
+<span class="fc" id="L105">            return ResponseEntity.ok(friendshipService.searchUsers(q, getUserId(session)));</span>
+<span class="fc" id="L106">        } catch (IllegalStateException e) {</span>
+<span class="fc" id="L107">            return ResponseEntity.status(401).body(Map.of(&quot;error&quot;, e.getMessage()));</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

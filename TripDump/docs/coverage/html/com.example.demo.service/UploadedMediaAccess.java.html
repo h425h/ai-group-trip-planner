@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>UploadedMediaAccess.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">demo</a> &gt; <a href="index.source.html" class="el_package">com.example.demo.service</a> &gt; <span class="el_source">UploadedMediaAccess.java</span></div><h1>UploadedMediaAccess.java</h1><pre class="source lang-java linenums">package com.example.demo.service;
+
+import com.example.demo.model.UploadedMedia;
+import com.example.demo.repository.TripMemberRepository;
+import com.example.demo.repository.UploadedMediaRepository;
+import com.example.demo.repository.UserRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+
+import java.util.Optional;
+
+/** Check access when downloading stored media. Never use a public static resource handler. */
+@Service
+@RequiredArgsConstructor
+public class UploadedMediaAccess {
+    private final UploadedMediaRepository media;
+    private final TripMemberRepository members;
+    private final UserRepository users;
+
+    public boolean belongsToTrip(String url, Long tripId) {
+<span class="nc bnc" id="L21" title="All 4 branches missed.">        if (url == null || !url.startsWith(&quot;/uploads/&quot;)) return false;</span>
+<span class="nc" id="L22">        return media.findById(url.substring(&quot;/uploads/&quot;.length()))</span>
+<span class="nc" id="L23">                .map(asset -&gt; tripId.equals(asset.getTripId()))</span>
+<span class="nc" id="L24">                .orElse(false);</span>
+    }
+
+    public Optional&lt;UploadedMedia&gt; allowed(String filename, Long viewerId) {
+<span class="fc bfc" id="L28" title="All 2 branches covered.">        if (viewerId == null) return Optional.empty();</span>
+<span class="fc" id="L29">        return media.findById(filename).filter(asset -&gt; {</span>
+<span class="fc bfc" id="L30" title="All 2 branches covered.">            if (asset.getTripId() != null) {</span>
+<span class="fc" id="L31">                return members.existsByTripIdAndUserId(asset.getTripId(), viewerId);</span>
+            }
+<span class="fc bfc" id="L33" title="All 2 branches covered.">            if (asset.getUploadedBy().equals(viewerId)) return true;</span>
+            // An account avatar can be displayed to people sharing a trip with its owner.
+<span class="fc" id="L35">            String url = &quot;/uploads/&quot; + filename;</span>
+<span class="fc" id="L36">            return users.findById(asset.getUploadedBy())</span>
+<span class="fc" id="L37">                    .filter(user -&gt; url.equals(user.getProfilePicture()))</span>
+<span class="fc" id="L38">                    .map(user -&gt; members.findByUserId(user.getId()).stream()</span>
+<span class="fc" id="L39">                            .anyMatch(m -&gt; members.existsByTripIdAndUserId(m.getTrip().getId(), viewerId)))</span>
+<span class="fc" id="L40">                    .orElse(false);</span>
+        });
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>
