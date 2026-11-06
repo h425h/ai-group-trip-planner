@@ -1,31 +1,22 @@
 # TripDump
 
-**ELEC5619 Object-Oriented Application Frameworks · Group 8 · Semester 2, 2026**
+**ELEC5619 Object-Oriented Application Frameworks — Practical 02, Group 8 — Semester 2, 2026**
 
-TripDump is a collaborative travel planner for discovering destinations, building shared itineraries, getting AI suggestions, managing calendars, and splitting trip expenses.
+TripDump is a collaborative travel planner for discovering destinations, organising a shared itinerary, using AI-assisted suggestions, coordinating trip members, and tracking expenses.
 
-## Run the application
+## Quick start (markers)
 
-**Requirements:** Java 21 and an internet connection for the first Gradle download. No separate Gradle or database installation is required.
+**Requirements:** JDK **21** (`java -version`), an internet connection for the initial Gradle download and online services, and a browser. **No separate Gradle or database installation is needed.** Open the extracted submission in your IDE, then open a terminal at the **repository root**; the commands below enter `TripDump/`.
 
-1. Clone the repository and open a terminal in the `TripDump/` directory (inside the repository).
-2. Copy `.env.example` to `.env`.
-3. Add the provided API credentials to `.env` if you want to test AI suggestions or email-code login.
-4. Start the application using the instructions for your operating system below.
-5. Open **http://localhost:8080**.
+The application uses `TripDump/.env` for configuration. **If the submission already includes `.env`, keep it**: do not replace it with the empty template. If it is missing, create it from `.env.example`; the demo password login and core planning still work without API keys.
 
-### Windows PowerShell
-
-Run these commands from `TripDump/`:
+### Windows (PowerShell)
 
 ```powershell
-Copy-Item .env.example .env
-notepad .env
-```
+cd TripDump
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 
-After saving `.env`, load its settings and start Spring Boot:
-
-```powershell
+# Load .env into this PowerShell process before launching Gradle.
 Get-Content .env | ForEach-Object {
     if ($_ -match '^\s*([A-Za-z_][A-Za-z0-9_]*)=(.*)$') {
         $key = $matches[1]
@@ -39,73 +30,116 @@ Get-Content .env | ForEach-Object {
 
 ### macOS / Linux / Git Bash
 
-From `TripDump/`:
-
 ```bash
-cp .env.example .env
-# Edit .env to supply API credentials, if testing those features.
+cd TripDump
+[ -f .env ] || cp .env.example .env
 bash run-local.sh
 ```
 
-The launcher reads `.env` automatically. Stop the server using **Ctrl+C**.
+Open **http://localhost:8080** when the server has started. Leave the terminal open while using TripDump; press **Ctrl+C** to stop it. The default database is a persistent local **H2** database (`TripDump/data/tripdump.mv.db`). If port 8080 is unavailable, set `PORT` in `.env` and open that port instead.
 
-## Demo login
+### Demo login
 
-For a new local database, the supplied environment template sets `DEMO_DATA=true`. Choose **Sign in with a password → Try the demo account**:
+With `DEMO_DATA=true` (the default template setting) and a fresh local database, choose **Sign in with a password → Try the demo account**.
 
 - **Email:** `abdul@example.com`
 - **Password:** `Demo1234`
 
-The demo account works without external API credentials. Trip data is saved to a local H2 database and persists between restarts.
+## OpenAI and email configuration
 
-## AI and email configuration
-
-Edit `TripDump/.env` to use the team's supplied credentials:
+The `.env` settings used by the project are:
 
 ```dotenv
 AI_PROVIDER=openai
 OPENAI_MODEL=gpt-6-sol
-OPENAI_API_KEY=YOUR_TEAM_OPENAI_KEY
-RESEND_API_KEY=YOUR_TEAM_RESEND_KEY
+OPENAI_API_KEY=YOUR_OPENAI_API_KEY
+RESEND_API_KEY=YOUR_RESEND_API_KEY
 RESEND_FROM='TripDump <uni-proj@bittool.ai>'
 PORT=8080
 DEMO_DATA=true
 ```
 
-Replace the two `YOUR_TEAM_..._KEY` placeholders with the credentials provided by the team. Restart the server after editing `.env`. OpenAI powers the AI suggestions; Resend enables email-code login. **Core features and the demo password login work without either key.**
+If `.env` was supplied as part of the demonstration package, its configured keys are loaded automatically by the launch instructions above. Otherwise, enter authorised OpenAI and Resend keys in `.env` and restart the application. **OpenAI** enables AI-assisted planning and image-based suggestions; **Resend** enables email-code login, subject to the configured sender's permissions. Password-based demo login and the core travel-planning features do not require either provider.
 
-The `.env` file is ignored by Git and is not included in the repository. For live provider testing, use the team's credentials supplied separately.
+## Working functionality
 
-## Main features
+- **Accounts:** password sign-in, optional email-code sign-in and password recovery, session-based authentication.
+- **Trips and destinations:** browse and search a destination atlas, select or customise destinations, create/edit trips, and work with multiple cities.
+- **Itineraries:** add, edit, reorder, schedule, vote on, and manage activities; review activity status and planning conflicts.
+- **AI assistance:** request, review, and selectively accept AI-generated itinerary suggestions; supported image-based inputs; provider error handling.
+- **Collaboration:** invitations, shared discussions, and owner/editor/viewer permissions.
+- **Calendar:** monthly and agenda views, activity editing and filtering, and `.ics` calendar export.
+- **Maps and travel materials:** destination photographs, location views, and printable travel briefs.
+- **Expenses:** enter shared expenses, choose custom shares, track balances, and record repayments with exact amount allocation.
+- **Persistence:** local H2 database keeps trip data across application restarts; PostgreSQL is supported through configuration.
 
-- Destination discovery and a shared, day-by-day itinerary
-- AI-assisted suggestions and image input
-- Trip members, invitations, discussions, and permissions
-- Calendar views and `.ics` export
-- Group expenses, balances, and repayments
+## Libraries, frameworks, and versions
+
+The versions below come from the project's `TripDump/build.gradle`. Dependencies without an explicit version are **managed by the Spring Boot 4.1.1 dependency-management BOM**, so Gradle resolves the matching individual library versions. The resolved version list can be generated with the command below.
+
+| Dependency / tool | Version | Purpose |
+| --- | --- | --- |
+| Java (JDK) | **21** | Application language/runtime |
+| Spring Boot Gradle plugin and starters | **4.1.1** | Web MVC, JPA persistence, actuator, testing |
+| Spring dependency-management Gradle plugin | **1.1.7** | Managed dependency versions |
+| jsoup (`org.jsoup:jsoup`) | **1.18.1** | HTML parsing |
+| Spring Security Crypto (`spring-security-crypto`) | Managed by Boot **4.1.1** | Password hashing |
+| Spring Data JPA / Hibernate | Managed by Boot **4.1.1** | Data persistence |
+| H2 (`com.h2database:h2`) | Managed by Boot **4.1.1** | Default local database |
+| PostgreSQL JDBC driver (`org.postgresql:postgresql`) | Managed by Boot **4.1.1** | Optional PostgreSQL database |
+| Project Lombok (`org.projectlombok:lombok`) | Managed by Boot **4.1.1** | Java boilerplate generation |
+| Spring Boot test starters (Actuator, Data JPA, Web MVC, core) | **4.1.1** | Automated tests |
+| JUnit Platform launcher | Managed by Boot **4.1.1** | Test execution |
+| HTML, CSS, vanilla JavaScript | Browser-native (no frontend framework) | Frontend |
+
+**Complete dependency/version inventory:** From `TripDump/`, run the commands below to list the exact resolved artifact versions (including transitive libraries). `build.gradle` is the authoritative list of directly declared dependencies.
+
+**Windows:**
+
+```powershell
+.\gradlew.bat dependencies --configuration runtimeClasspath
+.\gradlew.bat dependencies --configuration testRuntimeClasspath
+```
+
+**macOS/Linux:**
+
+```bash
+bash ./gradlew dependencies --configuration runtimeClasspath
+bash ./gradlew dependencies --configuration testRuntimeClasspath
+```
 
 ## Run tests
 
 From `TripDump/` with Java 21:
 
-**Windows PowerShell:**
-
 ```powershell
+# Windows
 .\gradlew.bat test
 ```
 
-**macOS / Linux / Git Bash:**
-
 ```bash
+# macOS/Linux
 bash ./gradlew test
 ```
 
 ## Troubleshooting
 
-- **Java error:** Run `java -version` and confirm Java 21 is active.
-- **Port in use:** Change `PORT` in `.env` and open the corresponding localhost address.
-- **AI or email unavailable:** Check the corresponding key and restart the application. For email delivery, the sender must be authorised by the team's Resend account.
-- **Windows `bash` / WSL error:** Use the PowerShell startup commands above instead of `bash run-local.sh`.
-- **Missing demo data:** Confirm `DEMO_DATA=true`. Demo seeding occurs on a fresh database.
+- **`bash` fails on Windows with a WSL error:** Use the Windows PowerShell launch instructions above.
+- **Incorrect Java version:** Run `java -version` and select JDK 21 in your terminal/IDE.
+- **AI/email unavailable:** Check the corresponding `.env` values and restart the server; the API accounts need valid access.
+- **No demo account:** Use `DEMO_DATA=true` with a fresh local database. Existing data is not automatically replaced.
 
-TripDump uses Java 21, Spring Boot, vanilla JavaScript, and an embedded persistent H2 database.
+## API credentials for markers
+
+The following team credentials are provided for assessment.
+Copy these settings into `TripDump/.env`.
+
+~~~dotenv
+AI_PROVIDER=openai
+OPENAI_MODEL=gpt-6-sol
+OPENAI_API_KEY=your-openai-api-key
+RESEND_API_KEY=your-resend-api-key
+RESEND_FROM='TripDump <uni-proj@bittool.ai>'
+DEMO_DATA=true
+PORT=8080
+~~~
