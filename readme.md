@@ -1,93 +1,111 @@
 # TripDump
 
-**ELEC5619 Object-Oriented Application Frameworks · Practical 02, Group 8 · Semester 2, 2026**
+**ELEC5619 Object-Oriented Application Frameworks · Group 8 · Semester 2, 2026**
 
-TripDump is a collaborative travel planner that turns scattered travel ideas into a shared itinerary. Travellers can discover destinations, review AI suggestions, coordinate activities with friends, see their schedule on a calendar and map, and split trip expenses.
+TripDump is a collaborative travel planner for discovering destinations, building shared itineraries, getting AI suggestions, managing calendars, and splitting trip expenses.
 
-## Sprint 3 delivery
+## Run the application
 
-The repository contains the Sprint 3 implementation, automated tests, local acceptance evidence and demonstration screenshots. See the [Sprint 3 final report](TripDump/output/pdf/TRIPDUMP_SPRINT3.pdf) for the sprint review, team responsibilities and core user journeys.
+**Requirements:** Java 21 and an internet connection for the first Gradle download. No separate Gradle or database installation is required.
 
-The main journey is **discover a destination → create a trip → review and schedule activities → collaborate → track expenses → take the plan with you**.
+1. Clone the repository and open a terminal in the `TripDump/` directory (inside the repository).
+2. Copy `.env.example` to `.env`.
+3. Add the provided API credentials to `.env` if you want to test AI suggestions or email-code login.
+4. Start the application using the instructions for your operating system below.
+5. Open **http://localhost:8080**.
 
-| Area | Delivered functionality |
-| --- | --- |
-| Destination discovery | Searchable Travel Atlas with 32 countries, 65 cities, 130 attractions and 192 distinct attributed photographs; English/Chinese aliases, custom destinations and multi-city suggestions. |
-| Planning | Day-by-day itinerary, reviewed attraction starter packs, duplicate protection, activity status and voting, maps, and Trip Pulse checks for conflicts and incomplete plans. |
-| AI assistance | GPT-6 Sol through the OpenAI Responses API by default; structured text and image suggestions reviewed before adding them to the itinerary. Gemini and Groq remain optional providers. |
-| Collaboration | Trip invitations, member roles, shared discussions, and server-side owner/editor/viewer access checks. |
-| Calendar | Month and agenda views, activity editing, category filters and downloadable `.ics` files. |
-| Expenses | Shared expenses, exact allocation of currency remainder units, member balances and repayments that do not inflate trip spending. |
-| Access and presentation | Password or emailed-code login, responsive interface, real destination covers and a printable private travel brief. |
+### Windows PowerShell
 
-Calendar export is a file download rather than live external synchronisation. Attraction durations and planning buffers are suggestions; booking, live pricing and route-time guarantees are outside the delivered scope. Images are hosted remotely. The application currently runs locally; it is not a production deployment.
+Run these commands from `TripDump/`:
 
-## Run locally
+```powershell
+Copy-Item .env.example .env
+notepad .env
+```
 
-The Spring Boot application is in [`TripDump/`](TripDump/). Install **Java 21**, then run:
+After saving `.env`, load its settings and start Spring Boot:
+
+```powershell
+Get-Content .env | ForEach-Object {
+    if ($_ -match '^\s*([A-Za-z_][A-Za-z0-9_]*)=(.*)$') {
+        $key = $matches[1]
+        $value = $matches[2].Trim().Trim("'").Trim('"')
+        [Environment]::SetEnvironmentVariable($key, $value, 'Process')
+    }
+}
+
+.\gradlew.bat bootRun
+```
+
+### macOS / Linux / Git Bash
+
+From `TripDump/`:
 
 ```bash
-cd TripDump
 cp .env.example .env
+# Edit .env to supply API credentials, if testing those features.
 bash run-local.sh
 ```
 
-Open [http://localhost:8080](http://localhost:8080). The first launch downloads Gradle and dependencies. The checked-in Gradle wrapper is used; a separate Gradle installation is unnecessary.
+The launcher reads `.env` automatically. Stop the server using **Ctrl+C**.
 
-The [environment template](TripDump/.env.example) enables sample data. For the seeded demo, choose password login and use `abdul@example.com` / `Demo1234`. Core planning and password login work without external API keys. Add your own OpenAI and Resend settings to the private `.env` file to enable AI and email-code delivery; a verified Resend sender domain is needed for unrestricted recipients.
+## Demo login
 
-Local data persists in `TripDump/data/tripdump.mv.db`. Environment files, runtime databases, uploads and logs are excluded from Git. Set `DEMO_DATA=false` for a clean installation. See the [development guide](TripDump/readme.md) and [local launcher](TripDump/run-local.sh) for configuration, provider behaviour and PostgreSQL options.
+For a new local database, the supplied environment template sets `DEMO_DATA=true`. Choose **Sign in with a password → Try the demo account**:
 
-## Architecture
+- **Email:** `abdul@example.com`
+- **Password:** `Demo1234`
 
-| Layer | Implementation |
-| --- | --- |
-| Frontend | HTML, CSS and vanilla JavaScript; browser modules communicate with JSON REST endpoints. |
-| Backend | Java 21, Spring Boot 4.1.1, Spring MVC controllers, service-layer business logic, and Spring Data JPA repositories. |
-| Persistence | Hibernate with persistent H2 by default; PostgreSQL can be configured using environment variables. |
-| Authentication | Server-side `HttpSession`, BCrypt password hashes, email-code challenges and session-ID rotation. Trip membership is enforced by a request interceptor and service checks. |
-| External services | Server-side OpenAI Responses requests and Resend email delivery; Wikimedia-sourced destination metadata and attributed photographs. |
-| Build and verification | Gradle wrapper, JUnit/Spring tests, Node.js tests and local API acceptance scenarios. |
+The demo account works without external API credentials. Trip data is saved to a local H2 database and persists between restarts.
 
-Controllers, services, domain entities and repositories separate HTTP handling, business rules and persistence. API credentials remain on the server. Email challenges are held in memory and expire on restart; a multi-instance deployment would need shared challenge and rate-limit storage.
+## AI and email configuration
 
-## Verification and evidence
+Edit `TripDump/.env` to use the team's supplied credentials:
 
-With Java 21 active, run from `TripDump/`:
-
-```bash
-bash ./gradlew test bootJar
-node --test src/test/js/*.test.*
-node --check src/main/resources/static/app.js
+```dotenv
+AI_PROVIDER=openai
+OPENAI_MODEL=gpt-6-sol
+OPENAI_API_KEY=YOUR_TEAM_OPENAI_KEY
+RESEND_API_KEY=YOUR_TEAM_RESEND_KEY
+RESEND_FROM='TripDump <uni-proj@bittool.ai>'
+PORT=8080
+DEMO_DATA=true
 ```
 
-With the demo-enabled server running, use Python 3 to exercise local API scenarios:
+Replace the two `YOUR_TEAM_..._KEY` placeholders with the credentials provided by the team. Restart the server after editing `.env`. OpenAI powers the AI suggestions; Resend enables email-code login. **Core features and the demo password login work without either key.**
 
-```bash
-python3 scripts/smoke_scenarios.py
+The `.env` file is ignored by Git and is not included in the repository. For live provider testing, use the team's credentials supplied separately.
+
+## Main features
+
+- Destination discovery and a shared, day-by-day itinerary
+- AI-assisted suggestions and image input
+- Trip members, invitations, discussions, and permissions
+- Calendar views and `.ics` export
+- Group expenses, balances, and repayments
+
+## Run tests
+
+From `TripDump/` with Java 21:
+
+**Windows PowerShell:**
+
+```powershell
+.\gradlew.bat test
 ```
 
-The API checks use separate demo sessions and remove only the temporary trips they create. Automated tests use mocked external services; the smoke scenarios do not send email or call AI providers.
+**macOS / Linux / Git Bash:**
 
-- [Sprint 3 final report](TripDump/output/pdf/TRIPDUMP_SPRINT3.pdf)
-- [English Sprint 3 screenshot gallery](TripDump/output/sprint3/index.html)
-- [Fresh release verification](TripDump/output/sprint3/evidence/verification-summary.json) and [API acceptance evidence](TripDump/output/sprint3/evidence/api-scenarios.json)
-- [Earlier browser acceptance evidence](TripDump/output/report/browser-results.json) and [product experience gallery](TripDump/output/report/index.html)
-- [Destination sources and photo verification](TripDump/docs/destination-library.md)
-- [Earlier project planning](docs/project-planning/README.md)
+```bash
+bash ./gradlew test
+```
 
-The earlier planning documents are historical records. The Sydney showcase in the screenshots is a local demonstration fixture; a fresh demo database seeds Tokyo, Athens and Adelaide.
+## Troubleshooting
 
-## Team and Sprint 3 responsibilities
+- **Java error:** Run `java -version` and confirm Java 21 is active.
+- **Port in use:** Change `PORT` in `.env` and open the corresponding localhost address.
+- **AI or email unavailable:** Check the corresponding key and restart the application. For email delivery, the sender must be authorised by the team's Resend account.
+- **Windows `bash` / WSL error:** Use the PowerShell startup commands above instead of `bash run-local.sh`.
+- **Missing demo data:** Confirm `DEMO_DATA=true`. Demo seeding occurs on a fresh database.
 
-The table distinguishes confirmed contributions from the delivery and review responsibilities allocated for Sprint 3. An allocated responsibility is not a claim of exclusive historical code authorship or individual Git commits.
-
-| Member | Sprint 3 responsibility | Basis |
-| --- | --- | --- |
-| Guopeng Tan (Tom) | Overall UI/UX redesign, visual destination discovery, responsive user journeys and demonstration presentation. | Confirmed UI/UX contribution. |
-| Harsh Mishra | Unit and integration testing, regression checks and verification of critical user scenarios. | Confirmed testing contribution. |
-| Abdulrahman Ababneh | Application integration review, frontend/API consistency and end-to-end demonstration readiness. | Allocated delivery/review responsibility. |
-| Harry Hehir | Backend review covering authentication, permissions, persistence and service behaviour. | Allocated delivery/review responsibility. |
-| Salma Alhusban | Sprint coordination, requirements traceability, acceptance review and report consolidation. | Allocated delivery/review responsibility. |
-
-TripDump is an academic project at The University of Sydney. The project addresses the coordination overhead of managing group travel across chats, spreadsheets, booking sites, notes and calendars.
+TripDump uses Java 21, Spring Boot, vanilla JavaScript, and an embedded persistent H2 database.
