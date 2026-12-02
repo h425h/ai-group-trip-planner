@@ -1,0 +1,34 @@
+app = "ai-group-trip-planner-h425h"
+primary_region = "syd"
+
+[env]
+  COOKIE_SECURE = "true"
+  # Fly terminates HTTPS; let Spring read the original scheme and client IP.
+  SERVER_FORWARD_HEADERS_STRATEGY = "native"
+  # Portfolio demo: seed sample trips and the demo account on a new database.
+  DEMO_DATA = "true"
+  AI_PROVIDER = "openai"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Sleeps when nobody is using it and wakes on the next visit.
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    grace_period = "60s"
+    interval = "30s"
+    method = "GET"
+    path = "/actuator/health"
+    timeout = "5s"
+
+[[mounts]]
+  source = "tripdump_data"
+  destination = "/app/data"
+
+[[vm]]
+  memory = "1gb"
+  cpu_kind = "shared"
+  cpus = 1
